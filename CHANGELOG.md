@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
+  400 `query param description must not be null`), although `definition` is optional. The
+  term is now created with an empty description. Found by Textloom's contract tests.
+
+### Added
+
+- Dev realm: client `textloom-agent` for Textloom (default scopes `lakeloom:read` and
+  `lakeloom:propose`, no optional scopes).
+
 ## [0.1.1] - 2026-11-19
 
 Fixes found by running the whole pipeline on the `retail` model against a real OpenMetadata.

@@ -149,6 +149,7 @@ def test_add_concept_maps_to_term_and_native_class() -> None:
                 "name": "Order",
                 "iri": BASE + "Order",
                 "glossary": {"id": "g-1", "type": "glossary"},
+                "description": "",
                 "displayName": "Order",
                 "synonyms": ["Purchase"],
                 "parent": {"id": "t-thing", "type": "glossaryTerm"},
@@ -170,6 +171,15 @@ def test_add_concept_description_on_both_sides() -> None:
     result = to_om(CUSTOMER, CTX)
     assert result.glossary[0]["term"]["description"] == "A buyer"
     assert result.native[0]["concept"]["description"] == "A buyer"
+
+
+def test_fr_pro_05_add_concept_without_description_sends_an_empty_one() -> None:
+    """OpenMetadata 2.1.0-rc1 rejects a CREATE_TERM without ``description`` (400 ``query param
+    description must not be null``, ADR 0011), although a definition is optional in
+    ``TermDraft``. Found by Textloom's contract tests: its terms carry no definition."""
+    result = to_om(ORDER, CTX)
+    assert result.glossary[0]["term"]["description"] == ""
+    assert "description" not in result.native[0]["concept"]
 
 
 def test_draft_term_id_is_deterministic() -> None:

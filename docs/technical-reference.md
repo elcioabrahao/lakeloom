@@ -366,7 +366,11 @@ the `lakeloom.audit` JSON log on stdout and to the `audit_log` table. Arguments 
 recorded.
 
 In the dev realm, the client `lakeloom-admin-agent` (secret `dev-admin-secret`, dev only)
-receives `lakeloom:read`, `lakeloom:propose` and `lakeloom:admin`. Use it for `create_model`.
+receives `lakeloom:read`, `lakeloom:propose` and `lakeloom:admin`. Use it for `create_model`. The client
+`textloom-agent` (secret `textloom-agent-dev-secret-not-for-production`, dev only) is the
+agent principal of [Textloom](https://github.com/elcioabrahao/textloom): default scopes
+`lakeloom:read` and `lakeloom:propose`, no optional scopes, so it can draft proposals but
+never review, publish or administer.
 Operators have the same operations on the command line. These commands write their own audit
 records:
 
