@@ -196,8 +196,9 @@ def build_graph(
             else:
                 # class-level links (disjoint / equivalent) take named classes only
                 target = None
-                if isinstance(expr, dict) and expr.get("kind") == "NAMED_CLASS":
-                    iri = _valid_iri(expr.get("classIri"))
+                named = cast("dict[str, object]", expr) if isinstance(expr, dict) else {}
+                if named.get("kind") == "NAMED_CLASS":
+                    iri = _valid_iri(named.get("classIri"))
                     target = None if iri is None else URIRef(iri)
             if target is None:
                 _skip("axiom expression", axiom)
