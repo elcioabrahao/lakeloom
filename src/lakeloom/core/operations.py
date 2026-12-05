@@ -845,8 +845,10 @@ def _add_concept(op: AddConcept, ctx: OMContext) -> OMOps:
         "glossary": _glossary_ref(ctx),
     }
     description = _text(op.description)
-    if description is not None:
-        term["description"] = description
+    # rc1 rejects a CREATE_TERM without a description (400 "query param description must not
+    # be null", ADR 0011) although a definition is optional; an empty one keeps the term
+    # visibly undefined for the reviewer instead of inventing text.
+    term["description"] = description if description is not None else ""
     if op.display_name:
         term["displayName"] = op.display_name
     if op.synonyms:

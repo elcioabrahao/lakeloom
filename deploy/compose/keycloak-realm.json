@@ -337,6 +337,42 @@
       ]
     },
     {
+      "clientId": "textloom-agent",
+      "name": "textloom-agent",
+      "description": "DEV ONLY: Textloom (document extraction) as an agent: drafts proposals, never reviews",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "textloom-agent-dev-secret-not-for-production",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "service_account",
+        "lakeloom:read",
+        "lakeloom:propose"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "audience-lakeloom",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "lakeloom",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "lakeloom-admin-agent",
       "name": "lakeloom-admin-agent",
       "description": "DEV ONLY: admin agent (client credentials; read + propose + admin, e.g. create_model)",
