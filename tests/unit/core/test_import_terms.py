@@ -140,10 +140,7 @@ def test_concept_history_scope_and_deprecation_are_consumed() -> None:
     assert terms.concepts["Series"].history_notes == ("Recast in 2024.",)
     assert terms.concepts["Series"].scope_notes == ("Editorial scope.",)
     assert terms.concepts["Series"].deprecation is True
-    assert (
-        terms.concepts["Series"].deprecation_reason
-        == "Series will move."
-    )
+    assert terms.concepts["Series"].deprecation_reason == "Series will move."
     assert terms.warnings == []
 
 
