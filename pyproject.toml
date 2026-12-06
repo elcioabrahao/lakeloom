@@ -41,7 +41,7 @@ dependencies = [
     "rdflib>=7.6.0",
     "sqlalchemy[asyncio]>=2.1.9",
     "typer>=0.29.1",
-    "uvicorn[standard]>=0.54.0",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [project.optional-dependencies]
