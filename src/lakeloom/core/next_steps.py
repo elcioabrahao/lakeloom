@@ -360,13 +360,16 @@ def _s8_unmapped(s: ModelState, t: Thresholds, c: Caller) -> list[Step]:
         return []
     where = f" in {_listed(s.unmapped_tables)}" if s.unmapped_tables else ""
     args = {"model": s.model} | ({"scan_id": s.latest_scan_id} if s.latest_scan_id else {})
+    # Proposing the scan again realizes the columns of applied concepts (R-DEDUPE, ADR
+    # 0012) and proposes concepts for the rest; build_map only shows the gap.
+    tool = "propose_from_scan" if s.latest_scan_id else "build_map"
     return [Step(
         id="map.unmapped_columns",
         title=f"Link {_plural(unmapped, 'column')}{where} to concepts",
         why=f"Agents cannot explain these columns; they are "
         f"{_ratio(unmapped, s.total_columns):.0%} of the scanned lake.",
         tier=3, impact="high", effort=2, who="propose", reach=unmapped,
-        tool="build_map", args=args,
+        tool=tool, args=args,
         evidence={"unmapped_columns": unmapped, "tables": s.unmapped_tables[:_MAX_LISTED]},
         actionable="propose" in c.can,
     )]  # fmt: skip
@@ -377,13 +380,17 @@ def _s9_coverage(s: ModelState, t: Thresholds, c: Caller) -> list[Step]:
     if s.concepts == 0 or ratio >= t.coverage:
         return []
     missing = s.concepts - s.realized_concepts
+    if s.latest_scan_id:  # proposing the scan again realizes its tables (R-DEDUPE)
+        tool, args = "propose_from_scan", {"model": s.model, "scan_id": s.latest_scan_id}
+    else:
+        tool, args = "assess_realization_coverage", {"model": s.model}
     return [Step(
         id="coverage.unrealized_concepts",
         title=f"Connect {_plural(missing, 'concept')} to real tables or columns",
         why=f"Only {ratio:.0%} of the concepts point at data; the rest cannot be used to "
         "find assets.",
         tier=4, impact="medium", effort=2, who="propose", reach=missing,
-        tool="assess_realization_coverage", args={"model": s.model},
+        tool=tool, args=args,
         evidence={"coverage": round(ratio, 3), "unrealized": missing},
         actionable="propose" in c.can,
     )]  # fmt: skip

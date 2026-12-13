@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `get_next_steps` now points "Link N columns to concepts" and "Connect N concepts to real
+  tables or columns" at `propose_from_scan` (with the latest scan) instead of
+  `build_map` / `assess_realization_coverage`. Proposing the scan again is what realizes
+  the columns and tables of approved concepts (ADR 0012); the old tools only showed the
+  gap, so agents did not know how to close it. Found by the semantic benchmark.
+
 - `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
   400 `query param description must not be null`), although `definition` is optional. The
   term is now created with an empty description. Found by Textloom's contract tests.

@@ -142,6 +142,27 @@ def test_s8_unmapped_columns_threshold_and_scan_arg() -> None:
     assert step.args == {"model": "retail", "scan_id": "scan_1"}
 
 
+def test_s8_points_at_propose_from_scan_when_a_scan_exists() -> None:
+    """Realizations of applied concepts come from proposing the scan again (R-DEDUPE,
+    ADR 0012); build_map only shows the gap (benchmark finding 2)."""
+    state = replace(HEALTHY, mapped_columns=20, unmapped_tables=["orders"])
+    (step,) = next_steps(state, ME).steps
+    assert step.tool == "propose_from_scan"
+    assert step.args == {"model": "retail", "scan_id": "scan_1"}
+    (no_scan,) = next_steps(replace(state, latest_scan_id=None), ME).steps
+    assert no_scan.tool == "build_map"
+
+
+def test_s9_points_at_propose_from_scan_when_a_scan_exists() -> None:
+    state = replace(HEALTHY, realized_concepts=50)
+    (step,) = next_steps(state, ME).steps
+    assert step.id == "coverage.unrealized_concepts"
+    assert step.tool == "propose_from_scan"
+    assert step.args == {"model": "retail", "scan_id": "scan_1"}
+    (no_scan,) = next_steps(replace(state, latest_scan_id=None), ME).steps
+    assert no_scan.tool == "assess_realization_coverage"
+
+
 def test_s9_and_s10_gaps() -> None:
     state = replace(HEALTHY, realized_concepts=50, defined_concepts=60)
     assert set(ids(state)) == {"coverage.unrealized_concepts", "vocabulary.definitions"}
