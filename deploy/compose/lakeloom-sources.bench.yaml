@@ -1,0 +1,81 @@
+# Lake sources of the semantic-benchmark stack (FR-BEN-31, ADR 0019). Development only.
+# Mounted by docker-compose.bench.yml in place of lakeloom-sources.yaml.
+#
+# It MUST keep every source and model policy of lakeloom-sources.yaml unchanged, so the
+# contract tests still pass on the bench stack: the first block below is a verbatim copy,
+# and benchmarks/semantic/tests/test_compose_bench.py fails when the two drift apart.
+# Edit lakeloom-sources.yaml first, then copy the change here.
+#
+# The bench sources come last. Their catalogs (one per metadata level L0-L3) are created by
+# `lakeloom-bench load`, which writes Delta tables under .bench-data/lake (mounted at
+# /bench-lake), registers them in Unity Catalog as EXTERNAL DELTA at
+# file:///bench-lake/<dataset>_<level>/<schema>/<table>, and in OpenMetadata under the
+# database service lakeloom_bench (one database per catalog). Until then the catalogs are
+# simply empty. Profile samples are on for this stack (NFR-BEN-04; see the overlay).
+sources:
+  # Delta tables read straight from storage with delta-rs.
+  - type: delta
+    name: fixture_delta
+    om_service: lakeloom_fixture
+    tables:
+      - {uri: "file:///lake/customers", catalog: retail, schema: sales}
+      - {uri: "file:///lake/products", catalog: retail, schema: sales}
+      - {uri: "file:///lake/orders", catalog: retail, schema: sales}
+      - {uri: "file:///lake/invoices", catalog: retail, schema: sales}
+
+  # Unity Catalog OSS (no auth in dev); tables registered by uc-init at file:///lake/<table>.
+  # read_storage: versions and profiles come from the Delta log, which Lakeloom also sees
+  # at /lake, so no storage_root_map is needed. `catalogs` hides the image's built-in
+  # `unity` sample catalog, whose storage is not reachable from Lakeloom.
+  - type: unity_catalog
+    name: fixture_uc
+    url: http://unitycatalog:8080
+    catalogs: [retail]
+    read_storage: true
+    om_service: lakeloom_fixture
+
+  # OpenMetadata's own MCP server as an upstream MCP source (FR-SRC-05). The bearer token
+  # is the ingestion-bot JWT that om-bootstrap writes to the om-secrets volume; token_file
+  # is read at startup and never logged. The mapping is examples/mcp-mappings, mounted
+  # read-only at /etc/lakeloom/mappings.
+  - type: mcp
+    name: openmetadata_mcp
+    transport: streamable_http
+    url: http://openmetadata-server:8585/mcp
+    token_file: /secrets/om_bot_token
+    mapping: /etc/lakeloom/mappings/openmetadata.yaml
+    om_service: lakeloom_fixture
+
+  # A scratch Delta table for the M3c drift contract test (FR-PRO-07). The directory
+  # .scratch-lake/ at the repository root (git-ignored, mounted read-only at /scratch-lake) is
+  # written only by tests/contract/test_m3c_acceptance.py, which copies the fixture `orders`
+  # table there, appends a column and empties the directory afterwards. Not in OpenMetadata.
+  - type: delta
+    name: fixture_scratch
+    tables:
+      - {uri: "file:///scratch-lake/orders_drift", catalog: retail, schema: drift}
+
+  # --- Semantic benchmark (FR-BEN-31) --------------------------------------------------------
+  # OMOP CDM v5.3, Eunomia GiBleed: catalogs omop_l0..omop_l3, schema cdm.
+  - type: unity_catalog
+    name: bench_omop_uc
+    url: http://unitycatalog:8080
+    catalogs: [omop_l0, omop_l1, omop_l2, omop_l3]
+    read_storage: true
+    om_service: lakeloom_bench
+
+  # NPD FactPages: catalogs npd_l0..npd_l3, schema factpages.
+  - type: unity_catalog
+    name: bench_npd_uc
+    url: http://unitycatalog:8080
+    catalogs: [npd_l0, npd_l1, npd_l2, npd_l3]
+    read_storage: true
+    om_service: lakeloom_bench
+
+# Per-model policy (core/model_policy.py). The M2c contract test publishes its throwaway
+# model `retail_m2c_pr` through a pull request instead of the stack's default direct push
+# (LAKELOOM_GIT_MODE=direct); the test closes the PR and deletes its branch afterwards.
+models:
+  - name: retail_m2c_pr
+    git:
+      mode: pull_request

@@ -17,3 +17,5 @@ build/
 .coverage
 htmlcov/
 .scratch-lake/
+# Semantic benchmark: downloads, Delta lake, run outputs (NFR-BEN-05).
+.bench-data/

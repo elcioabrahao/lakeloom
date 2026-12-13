@@ -1,0 +1,58 @@
+# Semantic benchmark overlay (FR-BEN-30, ADR 0019). Development only. From deploy/compose/:
+#
+#   mkdir -p ../../.bench-data/lake   # first, or Docker creates it owned by root
+#   docker compose -f docker-compose.yml -f docker-compose.bench.yml --profile bench up -d --wait
+#
+# What it changes on top of docker-compose.yml:
+# - mounts the benchmark lake (.bench-data/lake, written by `lakeloom-bench load`) read-only
+#   at /bench-lake into unitycatalog and lakeloom, so UC's storage_location
+#   file:///bench-lake/... is readable by both and no storage_root_map is needed;
+# - swaps Lakeloom's sources file for lakeloom-sources.bench.yaml, which keeps every fixture
+#   source (the contract tests still pass on this stack) and adds the bench sources;
+# - turns on profile samples (NFR-BEN-04). Lakeloom has no per-source samples switch, so
+#   this is stack-wide; sensitive-tag globs (PII.*) still withhold values. Both bench
+#   datasets are public or synthetic, and so is the fixture lake;
+# - adds npd-db, a throwaway PostgreSQL used only while `lakeloom-bench load npd` reads the
+#   NPD dump. It sits in its own profile (bench-npd) so `up` never starts it; the loader
+#   starts and removes it. Its data lives in tmpfs and disappears with the container.
+#
+# Memory (FR-BEN-32): the bench adds no long-running service. npd-db needs about 0.5 GB
+# while it runs (the NPD dump is ~40 MB); the dev stack's 8 GB guidance still holds.
+#
+# The `bench` profile names the benchmark mode in the documented command; the services
+# above are adjusted by the overlay itself, so the profile currently selects nothing extra.
+
+services:
+  unitycatalog:
+    volumes:
+      - ../../.bench-data/lake:/bench-lake:ro
+
+  lakeloom:
+    environment:
+      LAKELOOM_PROFILE_SAMPLES: "true"
+    volumes:
+      - ../../.bench-data/lake:/bench-lake:ro
+      # Same target as the base file's mount, so this one replaces it.
+      - ./lakeloom-sources.bench.yaml:/etc/lakeloom/sources.yaml:ro
+
+  # Throwaway database for loading the NPD dump (spec 5.2). Same image as the stack's
+  # PostgreSQL, so nothing new is pulled. Dev-only credentials.
+  npd-db:
+    image: docker.getcollate.io/openmetadata/postgresql:2.1.0-rc1
+    profiles: ["bench-npd"]
+    restart: "no"
+    environment:
+      POSTGRES_USER: npd
+      POSTGRES_PASSWORD: npd  # DEV ONLY
+      POSTGRES_DB: npd
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ../../.bench-data/cache/npd:/npd:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U npd -d npd"]
+      interval: 5s
+      timeout: 5s
+      retries: 30

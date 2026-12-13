@@ -48,8 +48,10 @@ async def test_list_sources_reports_all_available(lakeloom_url: str, agent_token
     data = await _call(lakeloom_url, agent_token, "list_sources", {})
 
     by_name = {s["name"]: s for s in data["sources"]}
-    # fixture_scratch: the M3c drift test's scratch table (empty outside that test)
-    assert {n: s["kind"] for n, s in by_name.items()} == {
+    # fixture_scratch: the M3c drift test's scratch table (empty outside that test).
+    # bench_*: added by the semantic-benchmark overlay (FR-BEN-31), when it is in use.
+    fixture = {n: s["kind"] for n, s in by_name.items() if not n.startswith("bench_")}
+    assert fixture == {
         "fixture_delta": "delta",
         "fixture_uc": "unity_catalog",
         "openmetadata_mcp": "mcp",

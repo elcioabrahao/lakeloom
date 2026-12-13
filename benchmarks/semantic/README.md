@@ -1,0 +1,136 @@
+# Lakeloom semantic benchmark (OMOP + NPD)
+
+This benchmark measures **how much of a known reference model Lakeloom recovers from a
+lake**, stage by stage of the Ontology Pipeline: glossary, metadata profile (MAP), taxonomy,
+thesaurus, ontology and knowledge graph. Two public datasets each come with an independent
+"gold" model:
+
+| Dataset | What is in the lake | What Lakeloom is scored against |
+| --- | --- | --- |
+| **OMOP CDM v5.3, Eunomia GiBleed** (OHDSI) | Synthetic patient records and the vocabulary tables | The official CDM table and field specification, and the vocabulary hierarchy and synonyms |
+| **NPD Benchmark v1.10.1** (Ontop) | The Norwegian Petroleum Directorate's FactPages tables | The expert NPD OWL ontology and R2RML mappings |
+
+The datasets are loaded at four metadata levels: L0 names and types only, L1 adding keys,
+L2 adding documentation comments, and L3 adding tags. That shows how much the quality
+depends on what the lake documents. Lakeloom never sees the gold models.
+
+- Requirements: [`docs/superpowers/specs/2026-12-13-semantic-benchmark-omop-npd.md`](../../docs/superpowers/specs/2026-12-13-semantic-benchmark-omop-npd.md)
+- Design decisions, dataset versions and licences: [ADR 0019](../../docs/decisions/0019-semantic-benchmark.md)
+
+## Status
+
+The benchmark is built in milestones B0 to B6 (spec §12).
+
+- **B0, Foundations:** pins and downloads the datasets and prepares the dev stack.
+- **B1, OMOP load and gold:** writes OMOP into the lake at the four metadata levels,
+  registers it, and builds its gold.
+
+`run`, `score`, `report`, `findings`, `compare` and `baseline` come with B2 to B5. NPD
+loading comes with B3.
+
+## Set up
+
+From the repository root:
+
+```sh
+uv sync --group bench                  # installs lakeloom-bench and its dependencies
+uv run --group bench lakeloom-bench --help
+```
+
+Always pass `--group bench` to `uv run`. A plain `uv run` re-syncs the default groups and
+removes the benchmark packages.
+
+On macOS, if a command fails with `No module named 'lakeloom_bench'` or `'lakeloom'`, run
+`chflags -R nohidden .venv`. macOS can mark the editable install's `.pth` file as hidden, and
+Python then skips it (see `CONTRIBUTING.md`).
+
+## Download the datasets
+
+```sh
+uv run --group bench lakeloom-bench fetch omop    # ~7 MB
+uv run --group bench lakeloom-bench fetch npd     # ~40 MB
+uv run --group bench lakeloom-bench fetch all
+```
+
+- Files go to `.bench-data/cache/` at the repository root. Git ignores this folder, so
+  nothing downloaded is ever committed.
+- Every file is pinned by URL (at a fixed commit) and SHA-256 in
+  [`lakeloom_bench/datasets/manifest.yaml`](lakeloom_bench/datasets/manifest.yaml). A file
+  already present with the right checksum is not downloaded again.
+- A checksum that differs stops the command with both hashes and what to do next.
+- `.bench-data/cache/<dataset>/provenance.json` lists each file's source, version and
+  licence.
+
+Use `--data-dir` or `LAKELOOM_BENCH_DATA_DIR` to keep the data elsewhere.
+
+## The bench stack
+
+The benchmark runs against the normal dev stack plus an overlay. From `deploy/compose/`:
+
+```sh
+mkdir -p ../../.bench-data/lake        # first, or Docker creates it owned by root
+docker compose -f docker-compose.yml -f docker-compose.bench.yml --profile bench up -d --wait
+```
+
+The overlay changes three things:
+
+- It mounts `.bench-data/lake` read-only at `/bench-lake` into Unity Catalog and Lakeloom.
+- It gives Lakeloom `lakeloom-sources.bench.yaml`. That file holds every fixture source, so
+  the contract tests still pass, plus `bench_omop_uc` and `bench_npd_uc`.
+- It turns on profile samples. Lakeloom has only a stack-wide switch; values of `PII.*`
+  columns are still withheld.
+
+The overlay also defines `npd-db`, a throwaway PostgreSQL used only while the NPD dump is
+loaded (B3). It is never started by `up`.
+
+The benchmark adds no long-running service, so the dev stack's 8 GB memory guidance still
+holds.
+
+## Load a dataset and build its gold
+
+With the bench stack running (next section):
+
+```sh
+uv run --group bench lakeloom-bench load omop     # all levels: --levels L0,L1,L2,L3
+uv run --group bench lakeloom-bench gold omop
+```
+
+**`load`** writes one catalog per level (`omop_l0` … `omop_l3`, schema `cdm`, 35 tables)
+under `.bench-data/lake/`. It then registers the tables in Unity Catalog and in
+OpenMetadata, under the service `lakeloom_bench`.
+
+- Before writing, a leakage guard checks that no reference-model content reaches the
+  metadata. If it finds any, nothing is written.
+- Re-running replaces the tables.
+- `--no-register` writes the lake without touching the stack.
+- `.bench-data/lake/omop-load.json` records row counts and exclusions.
+
+The levels:
+
+| Level | Metadata added (OMOP source) |
+| --- | --- |
+| L0 | none: names and types only |
+| L1 | primary and foreign keys from the CDM specification |
+| L2 | table descriptions and column comments from the CDM specification |
+| L3 | tags: CDM table category, the concept domain of each concept column, `PII.*` on person-identifying fields |
+
+**`gold`** writes `.bench-data/gold/omop.json`, which has two tracks:
+
+- **schema:** CDM tables and fields, their hierarchy, classes and properties;
+- **value:** vocabulary concepts, their hierarchy, synonyms and related concepts.
+
+The file validates against `docs/schemas/bench-gold.schema.json`, and two builds are
+byte-identical.
+
+## Tests
+
+```sh
+uv run --group bench pytest benchmarks/semantic/tests                 # unit tests
+uv run --group bench pytest -m contract benchmarks/semantic/tests     # live stack, after `load omop`
+```
+
+## Adding a dataset
+
+Add the dataset to `manifest.yaml` with commit-pinned URLs, checksums and licences, and
+record the licence review in ADR 0019. Later milestones will add a `Dataset` protocol
+(`datasets/base.py`) for its loader and gold builder.
