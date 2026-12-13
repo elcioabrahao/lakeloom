@@ -1,0 +1,57 @@
+name: Semantic benchmark
+
+# NFR-BEN-10: the quick profile (OMOP L0 and L2, deterministic) and the regression gate.
+# Manual by default. The nightly schedule only runs when the repository variable
+# BENCH_NIGHTLY is "true". Agent mode never runs here: it needs a paid API key.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    if: github.event_name != 'schedule' || vars.BENCH_NIGHTLY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE: docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.bench.yml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen --group bench
+      - name: Prepare host folders mounted by the stack
+        run: mkdir -p .scratch-lake .bench-data/lake
+      - name: Start the dev stack with the bench overlay
+        run: $COMPOSE --profile bench up -d --wait --wait-timeout 900
+      - name: Quick profile (fetch, gold, load, run, score, report)
+        run: uv run --group bench lakeloom-bench all --profile quick
+      - name: Regression gate against the committed baselines
+        run: uv run --group bench lakeloom-bench baseline check latest
+      - name: Findings
+        if: always()
+        run: uv run --group bench lakeloom-bench findings latest --dry-run > bench-findings.md || true
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-report
+          path: |
+            .bench-data/runs/*/report.md
+            .bench-data/runs/*/results.json
+            .bench-data/runs/*/session.json
+            bench-findings.md
+          if-no-files-found: ignore
+      - name: Dump stack logs
+        if: failure()
+        run: $COMPOSE logs --no-color --tail=300
+      - name: Tear down
+        if: always()
+        run: $COMPOSE down -v

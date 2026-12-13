@@ -48,6 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     3 repetitions).
   - A transcript leakage check, and agent figures (turns, tokens, cost, tool calls) in
     the report.
+- Semantic benchmark, milestone B5 (ADR 0019): findings, regression and CI.
+  - `lakeloom-bench findings`: misses and false positives classified by root cause,
+    grouped, ranked by F1 gain and linked to a Lakeloom component. Writes
+    `docs/backlog/bench-findings-<date>.md`.
+  - `compare`, which checks scorer and gold versions.
+  - `baseline promote` / `baseline check`: a deterministic strict-F1 gate with a
+    tolerance of 0.02. Baselines are committed for OMOP and NPD.
+  - The `Semantic benchmark` workflow: manual, or nightly with `BENCH_NIGHTLY`.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key

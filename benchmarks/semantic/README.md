@@ -34,7 +34,8 @@ The benchmark is built in milestones B0 to B6 (spec §12).
 - **B4, agent mode:** an LLM agent drives Lakeloom over MCP, with budgets and
   repetitions.
 
-`findings`, `compare` and `baseline` come with B5.
+- **B5, findings and regression:** root-cause findings, comparisons, committed
+  baselines and a CI job.
 
 ## Quick start
 
@@ -228,6 +229,47 @@ uv run --group bench lakeloom-bench run omop --levels L2 --mode agent \
 - `results.json` holds the same numbers for tools. Its schema is
   `docs/schemas/bench-results.schema.json`.
 - `<run>/alignment.json` lists which predicted item matched which gold item.
+
+## Findings, comparisons and the regression gate
+
+```sh
+uv run --group bench lakeloom-bench findings latest               # docs/backlog/bench-findings-<date>.md
+uv run --group bench lakeloom-bench compare <old-session> latest  # how every F1 moved
+uv run --group bench lakeloom-bench baseline check latest         # exit 1 on a regression
+uv run --group bench lakeloom-bench baseline promote <session>    # accept new scores
+```
+
+**`findings`** gives every miss and false positive one root cause, by fixed rules:
+
+- causes include `abbreviated_name`, `no_key`, `value_level_semantics`,
+  `technical_column_promoted`, `duplicate_concept`, `missing_relation` and `tool_error`;
+- it groups them and ranks the groups by how much F1 fixing them would gain;
+- each group names the Lakeloom component it points at, a proposed improvement and the
+  requirements it touches.
+
+The backlog file is the input for improvement pull requests. It never changes product
+code.
+
+**`baseline check`** compares a session with `benchmarks/semantic/baselines/<dataset>.json`:
+
+- the baselines hold scores only, no data;
+- the check fails when a deterministic strict F1 drops by more than 0.02, or disappears
+  because a run failed;
+- agent scores never gate.
+
+**The findings loop** (spec §9):
+
+1. Run the benchmark and `findings`.
+2. Fix one group in a normal pull request that cites its finding id.
+3. Re-run, then `compare`.
+4. `baseline promote` in the same pull request once the new scores are accepted.
+
+`compare` refuses sessions scored with different scorer or gold versions unless you pass
+`--force`.
+
+The GitHub Actions workflow `Semantic benchmark` runs the quick profile and the gate on
+demand, plus nightly when the repository variable `BENCH_NIGHTLY` is `true`. It uploads
+the report.
 
 ## Tests
 
