@@ -404,6 +404,10 @@ def split_parts(
     table last), each group in its original order. Whole tables are packed into a part while
     they fit; a table with more than ``limit`` operations gets consecutive parts of its own
     and a warning. Returns ``[(tables, operations), ...]`` and the warnings.
+
+    Approval applies the parts in order, and OpenMetadata can only link terms that exist.
+    So a relation whose source or target concept is created in a *later* part is moved to
+    trailing parts (same limit, no tables) after every concept exists.
     """
     limit = max(1, limit)
     groups: dict[str | None, list[ProposalOperation]] = {}
@@ -441,7 +445,32 @@ def split_parts(
             cur_tables.append(key)
         cur_ops.extend(chunk)
     flush()
-    return parts, warnings
+    return _defer_forward_relations(parts, limit), warnings
+
+
+def _defer_forward_relations(
+    parts: list[tuple[list[str], list[ProposalOperation]]], limit: int
+) -> list[tuple[list[str], list[ProposalOperation]]]:
+    """Move relations that name a concept of a later part into trailing parts."""
+    created: dict[str, int] = {}
+    for i, (_tables, part_ops) in enumerate(parts):
+        for op in part_ops:
+            if isinstance(op, AddConcept):
+                created.setdefault(_bare(op.name), i)
+    kept: list[tuple[list[str], list[ProposalOperation]]] = []
+    deferred: list[ProposalOperation] = []
+    for i, (part_tables, part_ops) in enumerate(parts):
+        stay: list[ProposalOperation] = []
+        for op in part_ops:
+            ends = (_bare(op.source), _bare(op.target)) if isinstance(op, AddRelation) else ()
+            if any(created.get(end, -1) > i for end in ends):
+                deferred.append(op)
+            else:
+                stay.append(op)
+        if stay:
+            kept.append((part_tables, stay))
+    kept.extend(([], deferred[i : i + limit]) for i in range(0, len(deferred), limit))
+    return kept
 
 
 def _bare(ref: str) -> str:

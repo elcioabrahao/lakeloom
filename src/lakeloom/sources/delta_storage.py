@@ -107,7 +107,8 @@ def _read_table(entry: DeltaTableEntry, ref: TableRef, source_name: str) -> Tabl
         schema = table.schema()
         meta = table.metadata()
         version = table.version()
-        history = table.history(1)
+        # deltalake >= 1.7 returns a generator; materialise it (also fine for older lists).
+        history = list(table.history(1))
     except Exception as exc:
         raise _wrap(exc, entry) from None
     conf: dict[str, str] = dict(meta.configuration or {})
