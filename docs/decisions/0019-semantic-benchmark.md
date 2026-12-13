@@ -1,6 +1,6 @@
 # 0019. Semantic benchmark (OMOP + NPD)
 
-- Status: accepted (B0 and B1, 2026-12-13); later milestones add to it
+- Status: accepted (B0, B1 and B2, 2026-12-13); later milestones add to it
 - Date: 2026-12-13
 - Requirements: FR-BEN-01 … FR-BEN-32, NFR-BEN-01 … NFR-BEN-10
 
@@ -308,3 +308,116 @@ Nothing downloaded is committed. The datasets are used locally and are not redis
   content is invented, so no OMOP vocabulary text is committed.
 - **pytest path:** `benchmarks/semantic` was added to pytest's `pythonpath`, so the tests
   do not depend on the editable install (macOS hides its `.pth` file after each `uv` sync).
+
+## B2: deterministic run and scoring (2026-12-13)
+
+### Principals (FR-BEN-13)
+
+- **Agent:** `lakeloom-admin-agent`, with read, propose and admin, plus the optional
+  `lakeloom:publish` scope for `create_release`. It never requests `lakeloom:review`.
+- **Reviewer:** the realm user `alice`, signed in with the password grant of
+  `lakeloom-dev-cli`, as in the M2b contract tests. She approves with `review_proposal`
+  (preview, then confirm).
+- **Cleanup:** `om-admin` hard-deletes bench models in OpenMetadata.
+- **Review policy:** `approve_all` by default, since a proposal with an invalid operation
+  is refused when it is created, so there is nothing left to reject (spec Q6).
+  `reject_on_warnings` exists for experiments. Every report says approvals were automatic.
+
+### Run (FR-BEN-11, FR-BEN-15)
+
+- **Model:** `bench_<dataset>_<level>`. Each run first deletes the model left by an earlier
+  run.
+  - Lakeloom has no delete tool, so cleanup goes to OpenMetadata, as the contract tests'
+    teardown does.
+  - It finds the model's change sets by their glossary or ontology reference, discards
+    their Lakeloom proposals, then hard-deletes the change sets, the ontology and the
+    glossary.
+  - It refuses any slug without the `bench_` prefix.
+- **Steps:**
+  1. create the model;
+  2. scan with profiles;
+  3. `propose_from_scan` → submit → approval;
+  4. `harvest_vocabulary_candidates` (scanned column names) and `assess_taxonomy_coverage`
+     (scanned table names as topics). Their suggestions are recorded, not proposed: no
+     tool turns them into operations without an author;
+  5. `create_release`, then each RDF format exported twice;
+  6. every deliverable and stage report into `exports/`, plus the SHACL shapes (resource
+     `lakeloom://models/<slug>/shapes.ttl`).
+- **Releases:** they accumulate in the dev Gitea under `bench_<…>/v<version>`. A re-created
+  model is diffed against the previous release (the second run released `2.0.0`), so tags
+  never collide.
+- **Sessions:** a session (`.bench-data/runs/<UTC stamp>-<profile>/`) holds one folder per
+  run, `session.json` (metadata FR-BEN-25, notes) and `surface.json` (`tools/list`,
+  `prompts/list`, `get_server_info`, FR-BEN-12). A missing tool stops the session before
+  any run.
+- **Replay:** `score` reads only stored files, so it *is* the spec's `replay` mode.
+
+### Scoring (FR-BEN-16 … 20)
+
+- **Prediction:** from `model.ttl` (SKOS concepts, broader/narrower, related; OWL classes,
+  object and datatype properties with domain/range), restricted to the model's base IRI.
+  Mappings come from the MAP export's `implementation_layer`.
+- **Alignment:** tiers as specified. Hungarian assignment (SciPy) on the scores 4 / 3 /
+  2+J/2 / 1+share/2. Strict = tiers 1–2, relaxed = tiers 1–4, each with its own assignment.
+- **Conventions** (documented in `score/metrics.py`):
+  - **F1 = 0, not undefined, when one side is empty and the other is not** (everything
+    missed, or everything wrong). F1 is undefined only when both sides are empty.
+  - Hierarchy precision and recall count every edge, not only edges between aligned
+    terms.
+  - Object properties match on aligned domain and range, one-to-one by label.
+  - Datatype properties match on aligned domain plus label tier.
+- **Two added metrics:**
+  - **Substantive definition coverage:** Lakeloom fills a missing definition with a
+    template ("Concept derived from table omop_l0.cdm.person."). A definition shared as a
+    template by three or more terms (identifiers masked) does not count.
+  - **SHACL data pass rate:** sample rows of *realized* tables become class instances,
+    validated with pySHACL. With no realization the rate is `None` and the reason is
+    given.
+- **Determinism:** no clock values are added at scoring time, floats are rounded to four
+  places, and keys are sorted. Scoring twice is byte-identical (unit and contract tests).
+- **Repetitions:** mean and standard deviation of every rate, precision, recall and F1
+  across repetitions, in `aggregates` (FR-BEN-19).
+
+### Stack change
+
+`docker-compose.bench.yml` sets `LAKELOOM_MAX_PROPOSAL_OPS=5000` (finding 1). It is an
+operator setting, not a code change. No contract test depends on the server's limit; the
+split test uses its own in-process settings.
+
+### Findings (input for the findings loop, B5)
+
+1. **Multi-part proposals cannot be approved when relations cross parts** (FR-PRO-08,
+   FR-REV-01).
+   - `split_parts` packs whole tables into parts of at most `max_proposal_ops` (default
+     50), in table-name order, and approval applies the parts in order.
+   - On OMOP L2, 38 of 155 relations in a 16-part proposal point at concepts proposed in a
+     later part.
+   - Approving part 1 fails in OpenMetadata: `Entity not found: glossaryTerm …`.
+   - Any scan larger than about 50 operations with foreign keys hits this. The fixture
+     model (4 tables, 1 part) never did.
+2. **`propose_from_scan` creates no realizations** (FR-PRO-01, FR-CTX-05). Every concept
+   comes from a table (rule `R-TABLE`, with the table as evidence), yet the concept is not
+   realized on that table. The MAP is therefore empty (0 of 384 columns), as are the data
+   dictionary terms and `assess_realization_coverage`, until someone proposes realizations
+   by hand.
+3. **Placeholder definitions count as defined.** At L0, every concept gets "Concept derived
+   from table …", and `export_glossary`'s quality block and `get_annotation_stats` report
+   100 % defined.
+
+### First quick-profile numbers (OMOP, deterministic, schema track, strict F1)
+
+| Level | S1 terms | S2 column→term | S3 edges | S5 classes | S5 object props | S5 datatype props | S6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L0 | 0.208 | 0.000 | 0.000 | 1.000 | 0.000 | 0.745 | pass |
+| L2 | 0.208 | 0.000 | 0.000 | 1.000 | 0.877 | 0.745 | pass |
+
+How to read these numbers:
+
+- **Terms:** precision is 1.0 at both levels. All 35 table concepts match the gold's table
+  terms exactly. Recall is low because the gold also has 260 field terms and 6 categories,
+  while Lakeloom models columns as attributes, not terms.
+- **Keys (L0 → L2):** keys add the object properties, from 0 to 0.877.
+- **Comments (L0 → L2):** comments turn placeholder definitions into real ones
+  (substantive definition coverage 0.0 → 1.0).
+- **Value track:** zero in deterministic mode. The mapper does not look at vocabulary
+  data.

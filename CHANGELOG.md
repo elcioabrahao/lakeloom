@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lakeloom-bench gold omop` builds the OMOP reference model (a schema track and a value
   track), with the JSON Schema in `docs/schemas/bench-gold.schema.json`. A leakage guard
   stops the load if reference content would reach the metadata.
+- Semantic benchmark, milestone B2 (ADR 0019): `lakeloom-bench run` (deterministic mode),
+  `score`, `report`, `all --profile quick` and `clean`. Runs Lakeloom over the loaded
+  catalogs as the dev agent, approves as the dev reviewer, releases and exports everything.
+  Every stage is scored against the gold: strict and relaxed alignment, metrics for
+  stages 1-6, and operational figures. The scores are written to `results.json` (schema
+  in `docs/schemas/bench-results.schema.json`) and `report.md`. The quick profile takes
+  about a minute.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key
