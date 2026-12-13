@@ -14,10 +14,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from lakeloom_bench.datasets import get_dataset_schema
+from lakeloom_bench.datasets import get_dataset, get_dataset_schema
 from lakeloom_bench.datasets.base import catalog_name
 from lakeloom_bench.load.levels import Level
 from lakeloom_bench.profiles import Mode
+from lakeloom_bench.runner.agent import AgentConfig, ClaudeAgentDriver
+from lakeloom_bench.runner.agent_run import REQUIRED_PROMPTS, run_agent
 from lakeloom_bench.runner.deterministic import (
     REQUIRED_TOOLS,
     RunRecord,
@@ -26,6 +28,7 @@ from lakeloom_bench.runner.deterministic import (
 )
 from lakeloom_bench.runner.mcp_client import LakeloomClient, TokenSource
 from lakeloom_bench.runner.metadata import compose_argv, run_metadata
+from lakeloom_bench.score.scorer import load_gold
 
 __all__ = ["NOTES", "PlannedRun", "SurfaceError", "new_session_id", "run_session"]
 
@@ -39,6 +42,9 @@ NOTES: tuple[str, ...] = (
     "(finding, ADR 0019 B2).",
     "Deterministic mode uses only Lakeloom's rules: `propose_from_scan` creates no "
     "realizations, so the MAP (stage 2) and the SHACL data check stay empty in that mode.",
+    "Agent mode: an LLM agent (model and budgets in the run metadata) drives Lakeloom over "
+    "MCP from Lakeloom's own bootstrap_data_product and build_ontology prompts; the dev "
+    "reviewer approves what it submits while it works. Agent scores never gate.",
     "Strict F1 counts alignment tiers 1-2 (equal or synonym labels), relaxed tiers 1-4 "
     "(adds token overlap and shared columns). `—` means not measurable.",
 )
@@ -92,6 +98,8 @@ async def run_session(
     token_url: str,
     om_url: str,
     profile: str | None,
+    data_dir: Path,
+    agent: AgentConfig | None = None,
     progress: Callable[[str], None] = lambda _m: None,
 ) -> Path:
     session_id = new_session_id(profile)
@@ -101,7 +109,14 @@ async def run_session(
     surface = await client.surface()
     _write(folder / "surface.json", surface)
     if any(p.mode == "agent" for p in planned):
-        raise SurfaceError("agent mode arrives with milestone B4; run deterministic for now")
+        if agent is None:
+            raise SurfaceError("agent mode needs an agent configuration (model, endpoint, key)")
+        agent.key()  # fail before any run when the key is missing
+        absent = sorted(set(REQUIRED_PROMPTS) - set(surface["prompts"]))
+        if absent:
+            raise SurfaceError(
+                f"Lakeloom at {lakeloom_url} lacks prompts the agent needs: {absent}"
+            )
     missing = sorted(set(REQUIRED_TOOLS) - set(surface["tools"]))
     if missing:
         raise SurfaceError(
@@ -127,7 +142,7 @@ async def run_session(
                 ],
                 "profile_samples": samples,
                 "profiling": {"profile": True, "samples": samples},
-                "agent": None,
+                "agent": agent.public() if agent is not None else None,
                 "lakeloom_server": surface["server_info"],
                 "started_at": datetime.now(UTC).isoformat(),
             },
@@ -150,9 +165,24 @@ async def run_session(
             f"{record.catalog}.{get_dataset_schema(plan.dataset)}"
         )
         client.calls.clear()
-        await run_deterministic(
-            client, record, folder / plan.folder, om_url=om_url, repo=repo, progress=progress
-        )
+        if plan.mode == "agent" and agent is not None:
+            dataset = get_dataset(plan.dataset, data_dir / "cache")
+            await run_agent(
+                client,
+                ClaudeAgentDriver(agent),
+                agent,
+                record,
+                folder / plan.folder,
+                dataset=dataset,
+                gold=load_gold(data_dir, plan.dataset),
+                om_url=om_url,
+                repo=repo,
+                progress=progress,
+            )
+        else:
+            await run_deterministic(
+                client, record, folder / plan.folder, om_url=om_url, repo=repo, progress=progress
+            )
     session["metadata"]["finished_at"] = datetime.now(UTC).isoformat()
     session["metadata"]["wall_seconds"] = round(time.monotonic() - started, 1)
     _write(folder / "session.json", session)

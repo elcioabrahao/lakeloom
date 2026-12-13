@@ -31,7 +31,10 @@ The benchmark is built in milestones B0 to B6 (spec §12).
   levels. Builds its gold from the expert ontology and R2RML mappings, and scores the
   query-vocabulary coverage.
 
-Agent mode comes with B4, and `findings`, `compare` and `baseline` with B5.
+- **B4, agent mode:** an LLM agent drives Lakeloom over MCP, with budgets and
+  repetitions.
+
+`findings`, `compare` and `baseline` come with B5.
 
 ## Quick start
 
@@ -175,6 +178,40 @@ because OpenMetadata takes at most 1000 operations per change set (ADR 0019).
 
 **`score`** reads only those stored files, so it can be repeated at any time and gives
 identical results.
+
+### Agent mode
+
+In agent mode an LLM agent builds the model through Lakeloom's MCP tools, starting from
+Lakeloom's own `bootstrap_data_product` and `build_ontology` prompts. The dev reviewer
+`alice` approves what it submits, as a person would.
+
+The agent runs on the Claude Agent SDK, so any endpoint that speaks the Anthropic Messages
+API works:
+
+| Endpoint | How | Cost |
+| --- | --- | --- |
+| OpenRouter (default) | key in `$OPENROUTER_API_KEY` or `~/.config/lakeloom-bench/openrouter.key` | about US$ 0.2–0.8 per OMOP run with `anthropic/claude-haiku-5.5` |
+| LM Studio on this machine | `--agent-base-url http://localhost:1234 --agent-model gemma-4-e4b-it` | free; slower and weaker |
+| Anthropic | `--agent-base-url anthropic`, key in `$ANTHROPIC_API_KEY` | Anthropic prices |
+
+```sh
+uv run --group bench lakeloom-bench all --profile agent    # OMOP L2, 3 repetitions
+uv run --group bench lakeloom-bench run omop --levels L2 --mode agent \
+    --agent-model qwen/qwen3.7-flash --max-cost 0.25
+```
+
+- **Budgets per repetition:** `--max-cost` (USD, checked against the OpenRouter key's
+  usage) and `--timeout-minutes`. A run that hits one stops cleanly and is scored on
+  what it built.
+- **Isolation:**
+  - the agent sees only Lakeloom's tools, through a local proxy that renews its token;
+  - it never gets the key to the stack;
+  - it runs with an empty private Claude Code configuration, so nothing of yours (memories,
+    CLAUDE.md) reaches the model.
+- **Records:** the full transcript is `<run>/agent/transcript.jsonl`. A leakage check
+  verifies that no reference-model content reached the prompts, and that the reference
+  definitions in the transcript came from the lake.
+- **Gating:** agent scores are reported but never gate.
 
 ### Reading the report
 

@@ -38,7 +38,7 @@ from lakeloom_bench.runner.mcp_client import LakeloomClient, ToolError
 from lakeloom_bench.runner.metadata import container_memory_mib
 from lakeloom_bench.runner.review import Policy, ReviewRecord, review
 
-__all__ = ["REQUIRED_TOOLS", "RunRecord", "model_slug", "run_deterministic"]
+__all__ = ["REQUIRED_TOOLS", "RunRecord", "model_slug", "release_model", "run_deterministic"]
 
 REQUIRED_TOOLS: tuple[str, ...] = (
     "create_model",
@@ -93,6 +93,7 @@ class RunRecord:
     scan_tables: int = 0
     proposals: list[str] = field(default_factory=list[str])
     batches: list[int] = field(default_factory=list[int])  # tables per proposal batch
+    agent: dict[str, Any] = field(default_factory=dict[str, Any])  # agent mode only
     reviews: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     release: dict[str, Any] = field(default_factory=dict[str, Any])
     stage_seconds: dict[str, float] = field(default_factory=dict[str, float])
@@ -108,7 +109,7 @@ class RunRecord:
         )
 
 
-async def _release(client: LakeloomClient, model: str) -> dict[str, Any]:
+async def release_model(client: LakeloomClient, model: str) -> dict[str, Any]:
     out = await client.confirm("create_release", {"model": model})
     released = (out.get("result") or {}).get("release") or {}
     version = str(released.get("version") or "") if out.get("released") else ""
@@ -258,7 +259,7 @@ async def run_deterministic(
 
         step = "release"
         t = time.monotonic()
-        record.release = await _release(client, record.model)
+        record.release = await release_model(client, record.model)
         mark(step, t)
 
         step = "exports"
