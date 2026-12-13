@@ -1,0 +1,11 @@
+# Quick profile (NFR-BEN-03): OMOP at L0 and L2, deterministic mode only. Laptop budget:
+# under 20 minutes after the first download.
+name: quick
+description: OMOP CDM GiBleed at metadata levels L0 and L2, deterministic mode
+datasets:
+  omop:
+    levels: [L0, L2]
+modes: [deterministic]
+repetitions:
+  deterministic: 1
+  agent: 3

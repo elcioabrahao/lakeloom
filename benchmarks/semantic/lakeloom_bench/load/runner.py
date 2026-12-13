@@ -4,6 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from deltalake import DeltaTable
+
 from lakeloom_bench.datasets.base import Dataset, catalog_name
 from lakeloom_bench.gold.model import GoldFile
 from lakeloom_bench.leakage import Violation, check_leakage
@@ -50,8 +52,9 @@ def load_level(
     report = LevelReport(level=level.value, catalog=catalog)
     for table in tables:
         data = dataset.read(table.name)
-        write_table(lake, catalog, dataset.schema, table, data)
-        report.rows[table.name] = data.num_rows
+        written = write_table(lake, catalog, dataset.schema, table, data)
+        # Count what was written, not what was read: the check is on the lake (B3).
+        report.rows[table.name] = DeltaTable(str(written)).to_pyarrow_dataset().count_rows()
         report.foreign_keys += sum(
             k.startswith("lakeloom.foreignKey.") for k in table.configuration
         )
@@ -61,5 +64,5 @@ def load_level(
             report.commented_columns += b"comment" in keys
             report.tagged_columns += b"lakeloom.tags" in keys
         if on_table is not None:
-            on_table(table.name, data.num_rows)
+            on_table(table.name, report.rows[table.name])
     return report

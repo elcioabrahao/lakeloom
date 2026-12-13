@@ -1,0 +1,19 @@
+# Agent profile (milestone B4 acceptance): OMOP L2, agent mode, three repetitions to
+# measure variance. The model runs through OpenRouter (Anthropic Messages API); the key is
+# read from $OPENROUTER_API_KEY or the key file, never logged. Budgets are per repetition.
+name: agent
+description: OMOP CDM GiBleed at L2, agent mode, 3 repetitions
+datasets:
+  omop:
+    levels: [L2]
+modes: [agent]
+repetitions:
+  deterministic: 1
+  agent: 3
+agent:
+  model: anthropic/claude-haiku-5.5
+  base_url: https://openrouter.ai/api
+  key_file: ~/.config/lakeloom-bench/openrouter.key
+  max_turns: 80
+  timeout_minutes: 30
+  max_cost_usd: 0.75

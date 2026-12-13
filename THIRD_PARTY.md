@@ -139,6 +139,7 @@ Apache-2.0) at build time only.
 | [pip-audit](https://github.com/pypa/pip-audit) | Alex Cameron (Trail of Bits), PyPA | Apache-2.0 |
 | [SciPy](https://scipy.org/) and [NumPy](https://numpy.org/) (`bench` group) | The SciPy and NumPy developers | BSD-3-Clause (NumPy also bundles 0BSD, MIT, Zlib and CC0-1.0 parts) |
 | [SQLGlot](https://github.com/tobymao/sqlglot) (`bench` group) | Toby Mao | MIT |
+| [Claude Agent SDK for Python](https://github.com/anthropics/claude-agent-sdk-python) (`bench` group) | Anthropic, PBC | MIT. The wheel bundles the Claude Code CLI, which is under Anthropic's own terms; the benchmark only runs it locally and does not redistribute it |
 | [Psycopg 3](https://www.psycopg.org/psycopg3/) (`bench` group) | Daniele Varrazzo and the Psycopg team | LGPL-3.0-only (used unmodified as a library by the benchmark, which is not shipped) |
 
 ## Semantic benchmark datasets (downloaded, never committed or shipped)
