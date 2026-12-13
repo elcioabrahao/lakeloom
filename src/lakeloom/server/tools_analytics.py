@@ -22,6 +22,7 @@ from rdflib import Graph
 
 from lakeloom.core.annotations import effective_graph
 from lakeloom.core.concepts import AssetRef
+from lakeloom.core.definitions import is_definition
 from lakeloom.core.graph_analytics import (
     ConceptStats,
     CoverageStats,
@@ -358,7 +359,11 @@ def _register_annotation_tools(mcp: MCPServer, deps: AppDeps) -> None:
 
             with_scope = sum(1 for c in concepts if (c, SKOS.scopeNote, None) in enriched)
             with_history = sum(1 for c in concepts if (c, SKOS.historyNote, None) in enriched)
-            with_def = sum(1 for c in concepts if (c, SKOS.definition, None) in enriched)
+            with_def = sum(
+                1
+                for c in concepts
+                if any(is_definition(str(d)) for d in enriched.objects(c, SKOS.definition))
+            )
             depr = sum(1 for c in concepts if (c, OWL.deprecated, None) in enriched)
 
             lines = [
