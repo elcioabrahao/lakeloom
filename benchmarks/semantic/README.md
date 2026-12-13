@@ -19,9 +19,14 @@ depends on what the lake documents. Lakeloom never sees the gold models.
 
 ## Status
 
-The benchmark is built in milestones B0 to B6 (spec §12). **B0, Foundations, is done**: it
-pins the datasets and downloads them, and it prepares the dev stack. `load`, `gold`, `run`,
-`score`, `report`, `findings`, `compare` and `baseline` come with B1 to B5.
+The benchmark is built in milestones B0 to B6 (spec §12).
+
+- **B0, Foundations:** pins and downloads the datasets and prepares the dev stack.
+- **B1, OMOP load and gold:** writes OMOP into the lake at the four metadata levels,
+  registers it, and builds its gold.
+
+`run`, `score`, `report`, `findings`, `compare` and `baseline` come with B2 to B5. NPD
+loading comes with B3.
 
 ## Set up
 
@@ -81,10 +86,47 @@ loaded (B3). It is never started by `up`.
 The benchmark adds no long-running service, so the dev stack's 8 GB memory guidance still
 holds.
 
+## Load a dataset and build its gold
+
+With the bench stack running (next section):
+
+```sh
+uv run --group bench lakeloom-bench load omop     # all levels: --levels L0,L1,L2,L3
+uv run --group bench lakeloom-bench gold omop
+```
+
+**`load`** writes one catalog per level (`omop_l0` … `omop_l3`, schema `cdm`, 35 tables)
+under `.bench-data/lake/`. It then registers the tables in Unity Catalog and in
+OpenMetadata, under the service `lakeloom_bench`.
+
+- Before writing, a leakage guard checks that no reference-model content reaches the
+  metadata. If it finds any, nothing is written.
+- Re-running replaces the tables.
+- `--no-register` writes the lake without touching the stack.
+- `.bench-data/lake/omop-load.json` records row counts and exclusions.
+
+The levels:
+
+| Level | Metadata added (OMOP source) |
+| --- | --- |
+| L0 | none: names and types only |
+| L1 | primary and foreign keys from the CDM specification |
+| L2 | table descriptions and column comments from the CDM specification |
+| L3 | tags: CDM table category, the concept domain of each concept column, `PII.*` on person-identifying fields |
+
+**`gold`** writes `.bench-data/gold/omop.json`, which has two tracks:
+
+- **schema:** CDM tables and fields, their hierarchy, classes and properties;
+- **value:** vocabulary concepts, their hierarchy, synonyms and related concepts.
+
+The file validates against `docs/schemas/bench-gold.schema.json`, and two builds are
+byte-identical.
+
 ## Tests
 
 ```sh
-uv run --group bench pytest benchmarks/semantic/tests
+uv run --group bench pytest benchmarks/semantic/tests                 # unit tests
+uv run --group bench pytest -m contract benchmarks/semantic/tests     # live stack, after `load omop`
 ```
 
 ## Adding a dataset

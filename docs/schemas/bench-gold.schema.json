@@ -1,0 +1,385 @@
+{
+  "$defs": {
+    "DatatypeProperty": {
+      "additionalProperties": false,
+      "properties": {
+        "datatype": {
+          "title": "Datatype",
+          "type": "string"
+        },
+        "domain": {
+          "title": "Domain",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "domain",
+        "datatype"
+      ],
+      "title": "DatatypeProperty",
+      "type": "object"
+    },
+    "Edge": {
+      "additionalProperties": false,
+      "description": "A directed edge between two term IDs: hierarchy ``narrower -> broader``, or related.",
+      "properties": {
+        "kind": {
+          "default": "broader",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "GoldClass": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "term": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Term"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "title": "GoldClass",
+      "type": "object"
+    },
+    "GoldTrack": {
+      "additionalProperties": false,
+      "properties": {
+        "classes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/GoldClass"
+          },
+          "title": "Classes",
+          "type": "array"
+        },
+        "datatype_properties": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DatatypeProperty"
+          },
+          "title": "Datatype Properties",
+          "type": "array"
+        },
+        "hierarchy": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Hierarchy",
+          "type": "array"
+        },
+        "mappings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Mapping"
+          },
+          "title": "Mappings",
+          "type": "array"
+        },
+        "object_properties": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ObjectProperty"
+          },
+          "title": "Object Properties",
+          "type": "array"
+        },
+        "related": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Related",
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "terms": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Term"
+          },
+          "title": "Terms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "scope"
+      ],
+      "title": "GoldTrack",
+      "type": "object"
+    },
+    "Mapping": {
+      "additionalProperties": false,
+      "description": "A lake table or column and the gold items it realizes.",
+      "properties": {
+        "class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Class"
+        },
+        "column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Column"
+        },
+        "property": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Property"
+        },
+        "table": {
+          "title": "Table",
+          "type": "string"
+        },
+        "term": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Term"
+        }
+      },
+      "required": [
+        "table"
+      ],
+      "title": "Mapping",
+      "type": "object"
+    },
+    "ObjectProperty": {
+      "additionalProperties": false,
+      "properties": {
+        "domain": {
+          "title": "Domain",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "range": {
+          "title": "Range",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "domain",
+        "range"
+      ],
+      "title": "ObjectProperty",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        },
+        "stages": {
+          "items": {
+            "enum": [
+              "vocabulary",
+              "map",
+              "taxonomy",
+              "thesaurus",
+              "ontology",
+              "knowledge_graph"
+            ],
+            "type": "string"
+          },
+          "title": "Stages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "stages"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "artefact": {
+          "title": "Artefact",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artefact",
+        "sha256"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "Term": {
+      "additionalProperties": false,
+      "description": "A controlled-vocabulary term.",
+      "properties": {
+        "alt_labels": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Alt Labels",
+          "type": "array"
+        },
+        "definition": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Definition"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "pref_label": {
+          "title": "Pref Label",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "pref_label",
+        "source"
+      ],
+      "title": "Term",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/elcioabrahao/lakeloom/docs/schemas/bench-gold.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "dataset": {
+      "title": "Dataset",
+      "type": "string"
+    },
+    "gold_version": {
+      "title": "Gold Version",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceRef"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "tracks": {
+      "additionalProperties": {
+        "$ref": "#/$defs/GoldTrack"
+      },
+      "title": "Tracks",
+      "type": "object"
+    }
+  },
+  "required": [
+    "gold_version",
+    "dataset",
+    "sources",
+    "tracks"
+  ],
+  "title": "GoldFile",
+  "type": "object"
+}

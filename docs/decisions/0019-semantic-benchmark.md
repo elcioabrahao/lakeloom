@@ -1,6 +1,6 @@
 # 0019. Semantic benchmark (OMOP + NPD)
 
-- Status: accepted (B0, 2026-12-13); later milestones add to it
+- Status: accepted (B0 and B1, 2026-12-13); later milestones add to it
 - Date: 2026-12-13
 - Requirements: FR-BEN-01 … FR-BEN-32, NFR-BEN-01 … NFR-BEN-10
 
@@ -78,7 +78,8 @@ Nothing downloaded is committed. The datasets are used locally and are not redis
     own licences.
   - We could not retrieve a primary-source statement of those terms: Athena's vocabulary
     page renders client-side, and the `OHDSI/Vocabulary-v5.0` README has no licence text.
-    So no verbatim quote is recorded here; this is an **open item for the maintainer**.
+    So no verbatim quote is recorded here. The maintainer reviewed this on 2026-12-13 and
+    accepted it as is.
   - Risk is low. The content arrives inside an Apache-2.0 OHDSI distribution, is used
     only locally, and is never committed or published. Published reports contain scores
     and short concept labels as examples only.
@@ -200,5 +201,110 @@ Nothing downloaded is committed. The datasets are used locally and are not redis
   - map the upper-case CSV columns to the CDM's lower-case field names;
   - skip `__MACOSX/` entries.
 - B3 loads NPD with `psql` inside `npd-db` (PostgreSQL dump), not MySQL.
-- Open item: quote the OMOP vocabulary owners' terms (Athena) and the NLOD clauses from a
-  primary source when one can be retrieved.
+- The missing primary-source quotes (OMOP vocabulary owners' terms, NLOD clauses) were
+  accepted by the maintainer on 2026-12-13.
+
+## B1: OMOP load and gold (2026-12-13)
+
+### Lake
+
+- **Tables:** the 35 tables that are both in the CDM 5.3 specification and in the GiBleed
+  archive.
+  - `cohort` and `cohort_attribute` are in the archive but belong to the results schema and
+    have no specification, so they are not loaded.
+  - `cohort_definition` and `attribute_definition` are specified but absent from the archive.
+  - Empty tables (header-only CSVs, e.g. `location`, `provider`) are loaded with their
+    schema and no rows.
+- **Columns:** they follow the specification's names, order and types; the archive's
+  upper-case headers are matched by name (two tables have them in another order). The spec
+  quotes `NOTE_NLP."offset"`; the quotes are dropped.
+- **Types** (table in `datasets/omop_spec.py`):
+  - `integer` → `int32` (every value fits; the CDM's declared type);
+  - `float` → `float64`;
+  - `varchar` → `string`;
+  - `date` → `date32`;
+  - `datetime` → UTC timestamp. Some GiBleed `datetime` values are plain dates; they are
+    read as midnight UTC.
+- **Nullability:** every column is nullable at every level. `isRequired` is documentation,
+  and enforcing it would reject source rows that break it.
+- **Writing:** Delta tables are written with `deltalake`. The `lakeloom.*` table
+  configuration is patched into commit 0, exactly as the fixture lake does (delta-rs rejects
+  unknown properties on write). Re-running a load deletes and rewrites each table, so every
+  table stays at version 0.
+
+### Levels (FR-BEN-04)
+
+- **L1:** `isPrimaryKey`, plus every foreign key whose target table is loaded (155).
+- **L2:** table `tableDescription` and column `userGuidance`. There is no fallback to
+  `etlConventions`, so 264 of the 384 loaded columns carry a comment.
+- **L3** tags:
+  - **`CDMCategory.<Category>`** on tables. The category comes from the documentation's
+    own rule: `rmd/cdm53.Rmd` starts a new group at PERSON, LOCATION, PAYER_PLAN_PERIOD,
+    DRUG_ERA, METADATA and CONCEPT, in `Table_Level.csv` order. The table-level CSV has no
+    category column.
+  - **`ConceptDomain.<fkDomain>`** on columns.
+  - **`PII.*`** on 20 person-identifying fields (`PII_FIELDS` in `datasets/omop.py`).
+    These are the HIPAA Safe Harbor identifier categories applied to the spec's field
+    names: birth and death dates, names, address parts, record and licence numbers, and
+    free text. `PII.*` matches Lakeloom's default sensitive-tag glob, so these columns
+    never expose sample values.
+
+### Registration
+
+- Unity Catalog: `EXTERNAL DELTA` tables at
+  `file:///bench-lake/<catalog>/cdm/<table>`, through `lakeloom.devtools`.
+- OpenMetadata: service `lakeloom_bench`, one database per catalog.
+- The bot token comes from `OM_BOT_TOKEN` or from the running stack, as in the contract
+  tests.
+- `--no-register` writes the lake only.
+
+### Gold (FR-BEN-08, FR-BEN-09)
+
+- **Format:** `gold/model.py` holds one file per dataset with named tracks. Its JSON Schema
+  is generated into `docs/schemas/bench-gold.schema.json`, and a unit test keeps that copy
+  current. Lists are sorted and IDs are derived from source names, so builds are
+  byte-identical.
+- **Schema track:** 301 terms (6 categories, 35 tables, 260 business fields), 35 hierarchy
+  edges (table → category), 35 classes, 121 object properties, 228 datatype properties and
+  384 mappings.
+  - **Fields:** a field shared by several tables (`person_id`) is **one** term, defined at
+    its home table: the table where it is the primary key, else the first table that
+    documents it. A glossary has one entry per concept, not one per column. Every column
+    still maps to it.
+  - **Technical fields:** `*_source_concept_id` and `*_type_concept_id` are left out of
+    every part of the track (spec Q2); the list is configurable.
+- **Value track:** 405 concepts, 133 hierarchy edges and 1 related edge.
+  - **Terms:** the concepts that CDM-schema tables reference (non-zero, present in
+    `concept`), plus their ancestors that are present in `concept`. With GiBleed, all such
+    ancestors were already referenced.
+  - **Hierarchy (deviation):** only 19 rows of `concept_ancestor` with
+    `min_levels_of_separation = 1` have both ends in the 444-concept subset. So the
+    hierarchy is the **transitive reduction of `concept_ancestor` restricted to those
+    concepts**: the direct edges among the concepts the lake actually has.
+  - **Related:** `concept_relationship` rows with relationship `Maps to`. `Mapped from` is
+    folded into its forward direction; `Is a`/`Subsumes` are already in the hierarchy.
+    GiBleed ships only 8 relationship rows, so this part of the value track is too small
+    to say much.
+  - **Excluded:** 15 referenced concept IDs are missing from `concept` and are left out,
+    since they have no label.
+
+### Leakage guard (FR-BEN-07)
+
+- Checked before anything is written, at every level; the load stops on any violation.
+- **Traceability (every level):** every description, comment and tag must come from the
+  allow-lists built from the specification.
+- **No gold labels at L0–L1:** no gold label longer than three characters may appear in
+  L0–L1 free text.
+- Names of tables, columns and keys are structure and are not checked, because the gold
+  is partly named after them.
+- The unit test `test_fr_ben_07_no_gold_leakage` runs on the committed specification
+  excerpt.
+
+### Tests
+
+- **Committed fixtures:** an excerpt of the two specification CSVs (eight tables;
+  Apache-2.0, attributed in `tests/fixtures/omop/README.md`).
+- **Synthetic archive:** the tests build an archive with GiBleed's quirks. Its vocabulary
+  content is invented, so no OMOP vocabulary text is committed.
+- **pytest path:** `benchmarks/semantic` was added to pytest's `pythonpath`, so the tests
+  do not depend on the editable install (macOS hides its `.pth` file after each `uv` sync).

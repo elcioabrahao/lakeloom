@@ -88,6 +88,7 @@ dev = [
 bench = [
     "lakeloom-bench",
     "deltalake>=1.6.6",
+    "jsonschema>=4.26.0",
     "pyarrow>=26.0.1",
     "psycopg[binary]>=3.3.10",
     "scipy>=1.18.1",
@@ -123,7 +124,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 # macOS: uv can flag the editable .pth as hidden, which Python then skips; keep tests independent of it.
-pythonpath = ["src"]
+pythonpath = ["src", "benchmarks/semantic"]
 filterwarnings = [
     "ignore:Code. _mock_name is not defined in namespace:UserWarning",
     "ignore:ConjunctiveGraph is deprecated:DeprecationWarning",

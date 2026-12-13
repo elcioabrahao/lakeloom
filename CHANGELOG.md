@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lakeloom-bench fetch`, which downloads the pinned OMOP GiBleed and NPD Benchmark files
   and verifies them by SHA-256; the `bench` dependency group; and the compose overlay
   `docker-compose.bench.yml` with `lakeloom-sources.bench.yaml`.
+- Semantic benchmark, milestone B1 (ADR 0019): `lakeloom-bench load omop` writes OMOP CDM
+  GiBleed as Delta tables at four metadata levels (L0 names and types; L1 keys; L2
+  documentation comments; L3 tags) and registers them in Unity Catalog and OpenMetadata.
+  `lakeloom-bench gold omop` builds the OMOP reference model (a schema track and a value
+  track), with the JSON Schema in `docs/schemas/bench-gold.schema.json`. A leakage guard
+  stops the load if reference content would reach the metadata.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key
