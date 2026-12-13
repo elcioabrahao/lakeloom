@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Approving a proposal that OpenMetadata refuses because a term with the same name already
+  exists is now a `conflict` error, whose hint says to reject or rename. It used to be
+  `upstream_unavailable`, which tells an agent to retry later. Found by the semantic
+  benchmark (ADR 0019, finding 5).
+
 - `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
   400 `query param description must not be null`), although `definition` is optional. The
   term is now created with an empty description. Found by Textloom's contract tests.

@@ -918,9 +918,12 @@ async def test_apply_failed_set_is_reapplied_on_retry(kit: ReviewKit) -> None:
     glossary = str(p.parts[0].change_set_ids["glossary"])
     kit.om.apply_failed[glossary] = "A term with the name 'Customer' already exists"
     err = await _confirm(kit, p)
-    assert err.code == "upstream_unavailable"
+    # A name OM already has is a conflict with the model's state, not an outage
+    # (benchmark finding 5: reported as upstream_unavailable, which says "retry later").
+    assert err.code == "conflict"
     assert "state APPLY_FAILED, 1 operation(s) failed" in err.message
     assert "already exists" in err.message  # OM's reason, quoted
+    assert "already in the model" in err.hint
     assert "approve again to re-run it once the cause is fixed" in err.hint
     stored = await kit.repo.get(p.id)
     assert stored.status == "apply_failed"
@@ -930,6 +933,17 @@ async def test_apply_failed_set_is_reapplied_on_retry(kit: ReviewKit) -> None:
     assert out.status == "applied"
     assert kit.om.applied().count(glossary) == 2
     assert out.parts[0].change_set_ids["glossary"] == glossary  # not re-drafted
+
+
+async def test_apply_failed_for_another_reason_stays_upstream_unavailable(
+    kit: ReviewKit,
+) -> None:
+    p = await kit.submitted()
+    glossary = str(p.parts[0].change_set_ids["glossary"])
+    kit.om.apply_failed[glossary] = "Search index update timed out"
+    err = await _confirm(kit, p)
+    assert err.code == "upstream_unavailable"
+    assert "already in the model" not in err.hint
 
 
 async def test_apply_failed_set_is_discarded_on_reject(kit: ReviewKit) -> None:
