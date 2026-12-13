@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A proposal split into parts (FR-PRO-08) could not be approved when a relation in one
+  part named a concept that a later part creates. OpenMetadata answered `Entity not
+  found: glossaryTerm`, and any scan larger than about 50 operations with foreign keys
+  was affected. Such relations now go to trailing parts, applied after every concept
+  exists. Found by the semantic benchmark (ADR 0019, finding 1).
+- Delta sources work with `deltalake` 1.7, whose `DeltaTable.history()` returns a
+  generator.
+
 - `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
   400 `query param description must not be null`), although `definition` is optional. The
   term is now created with an empty description. Found by Textloom's contract tests.

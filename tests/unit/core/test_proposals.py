@@ -484,6 +484,44 @@ def test_fr_pro_08_split_is_deterministic_and_large_table_warns() -> None:
     assert split_parts([*small, *ops], ["s.a", "s.wide"], 50) == (parts, warnings)
 
 
+def _concept(name: str, table: str) -> AddConcept:
+    return AddConcept(op="add_concept", name=name, evidence=[Evidence(kind="table", ref=table)])
+
+
+def _relation(source: str, target: str, table: str) -> AddRelation:
+    return AddRelation(
+        op="add_relation",
+        source=source,
+        relation_type="relatedTo",
+        target=target,
+        evidence=[Evidence(kind="fk", ref=f"{table}.{target.lower()}_id")],
+    )
+
+
+def test_fr_pro_08_relations_never_point_at_a_later_part() -> None:
+    """Approval applies parts in order: a relation in part n must not name a concept that
+    only part n+k creates (benchmark finding 1: OM 'Entity not found: glossaryTerm')."""
+    a: list[ProposalOperation] = [_concept("A", "s.a"), _relation("A", "Z", "s.a")]
+    a += [_relation("A", "A", "s.a")]  # self-reference: same part, fine
+    z: list[ProposalOperation] = [_concept("Z", "s.z"), _relation("Z", "A", "s.z")]
+    parts, _ = split_parts([*a, *z], ["s.a", "s.z"], 3)
+
+    created: dict[str, int] = {}
+    for i, (_tables, ops) in enumerate(parts):
+        for op in ops:
+            if isinstance(op, AddConcept):
+                created[op.name] = i
+    for i, (_tables, ops) in enumerate(parts):
+        for op in ops:
+            if isinstance(op, AddRelation):
+                assert created[op.target] <= i, (op.source, op.target, i)
+                assert created[op.source] <= i, (op.source, op.target, i)
+    assert all(len(ops) <= 3 for _t, ops in parts)
+    assert sum(len(ops) for _t, ops in parts) == 5  # nothing dropped
+    # Z -> A points backwards and stays with its table; A -> Z moves after Z's part.
+    assert parts[-1][1] == [_relation("A", "Z", "s.a")]
+
+
 # --- FR-PRO-06 ---------------------------------------------------------------------------
 
 
