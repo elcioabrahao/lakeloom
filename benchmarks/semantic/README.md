@@ -27,7 +27,11 @@ The benchmark is built in milestones B0 to B6 (spec §12).
 - **B2, deterministic run and scoring:** runs Lakeloom's own rules over the loaded
   catalogs, then scores and reports the result.
 
-NPD comes with B3, agent mode with B4, and `findings`, `compare` and `baseline` with B5.
+- **B3, NPD:** stages the NPD dump through a throwaway database and loads it at the four
+  levels. Builds its gold from the expert ontology and R2RML mappings, and scores the
+  query-vocabulary coverage.
+
+Agent mode comes with B4, and `findings`, `compare` and `baseline` with B5.
 
 ## Quick start
 
@@ -128,6 +132,17 @@ The levels:
 | L2 | table descriptions and column comments from the CDM specification |
 | L3 | tags: CDM table category, the concept domain of each concept column, `PII.*` on person-identifying fields |
 
+**NPD** (`load npd`) loads the same way, into `npd_l0` … `npd_l3` with schema
+`factpages`:
+
+- The first load stages the PostgreSQL dump through the throwaway `npd-db` container
+  (needs Docker; about 20 s) into `.bench-data/staging/npd/`.
+- The load report checks that every Delta table has the source's row count.
+- NPD has no column documentation that may be used, so L2 equals L1; L3 adds a
+  table-group tag.
+- `gold npd` needs no database. It reads the ontology and the R2RML mappings, and lists
+  the mappings it cannot resolve.
+
 **`gold`** writes `.bench-data/gold/omop.json`, which has two tracks:
 
 - **schema:** CDM tables and fields, their hierarchy, classes and properties;
@@ -155,6 +170,9 @@ uv run --group bench lakeloom-bench clean                       # deletes every 
 
 Everything Lakeloom returned is kept in the session folder under `.bench-data/runs/`.
 
+Large catalogs are proposed and approved in batches of tables, in foreign-key order,
+because OpenMetadata takes at most 1000 operations per change set (ADR 0019).
+
 **`score`** reads only those stored files, so it can be repeated at any time and gives
 identical results.
 
@@ -178,7 +196,7 @@ identical results.
 
 ```sh
 uv run --group bench pytest benchmarks/semantic/tests                 # unit tests
-uv run --group bench pytest -m contract benchmarks/semantic/tests     # live stack (~1 min)
+uv run --group bench pytest -m contract benchmarks/semantic/tests     # live stack (~4 min)
 ```
 
 ## Adding a dataset

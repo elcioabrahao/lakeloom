@@ -23,6 +23,9 @@ Conventions, where the spec leaves room:
 - **Object properties:** match when domain and range align (class alignment of the same
   strictness), one-to-one by label similarity. **Domain/range accuracy** is the share of
   label-aligned (relaxed) property pairs whose domain and range both align.
+- **Query-vocabulary coverage** (FR-BEN-21, NPD): the share of the classes and
+  properties the dataset's own queries use that have a matched counterpart (classes
+  through class alignment, properties through property matching), strict and relaxed.
 - **Datatype properties:** match when the domain aligns and the labels align in the same
   tiers as terms. **Datatype accuracy** compares XSD families (integer, decimal, string,
   date, dateTime, boolean) over relaxed matches.
@@ -48,6 +51,7 @@ __all__ = [
     "datatype_family",
     "depth",
     "prf",
+    "query_coverage",
     "score_track",
     "templated_definitions",
 ]
@@ -178,6 +182,26 @@ def templated_definitions(terms: Iterable[PTerm], norm: Normaliser, minimum: int
     return {tid for tid, text in reduced.items() if counts[text] >= minimum}
 
 
+def query_coverage(vocabulary: Iterable[str], matched: set[str]) -> dict[str, Any]:
+    """FR-BEN-21: share of the query vocabulary with an aligned counterpart.
+
+    ``C:<name>`` is covered when that gold class is aligned; ``prop:<name>`` when the gold
+    property ``prop:<name>`` or any ``prop:<name>@<Class>`` is matched.
+    """
+    items = sorted(set(vocabulary))
+    covered = [
+        q
+        for q in items
+        if q in matched or (q.startswith("prop:") and any(m.startswith(q + "@") for m in matched))
+    ]
+    return {
+        "covered": len(covered),
+        "total": len(items),
+        "coverage": _r(len(covered) / len(items) if items else None),
+        "missing": [q for q in items if q not in covered],
+    }
+
+
 @dataclass(frozen=True)
 class StageInputs:
     """What a run contributes besides its prediction: Lakeloom's own reports."""
@@ -259,13 +283,18 @@ def _map(
     align_r: list[Match],
     inputs: StageInputs,
 ) -> dict[str, Any]:
-    gold_cols = {(m.table, m.column): m.term for m in track.mappings if m.column and m.term}
+    gold_cols: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for m in track.mappings:
+        if m.column and m.term:
+            gold_cols[(m.table, m.column)].add(m.term)
     gold_tables = {m.table for m in track.mappings if m.column is None}
     pred_cols = [(pm.table, pm.column, pm.concept) for pm in pred.mappings if pm.column]
     out: dict[str, Any] = {}
     for name, matches in (("strict", align_s), ("relaxed", align_r)):
         to_gold = {m.pred: m.gold for m in matches}
-        tp = sum(1 for t, c, concept in pred_cols if gold_cols.get((t, c)) == to_gold.get(concept))
+        tp = sum(
+            1 for t, c, concept in pred_cols if to_gold.get(concept) in gold_cols.get((t, c), set())
+        )
         out[f"column_mappings_{name}"] = prf(tp, len(pred_cols), len(gold_cols))
     mapped_tables = {pm.table for pm in pred.mappings}
     out["table_coverage"] = _r(
@@ -396,7 +425,9 @@ def _ontology(
                     and cmap.get(p.range) == g.range
                 ):
                     scores[i, j] = 0.5 + label_score(p.label, g.label, max_tier)
-        out[f"object_properties_{name}"] = prf(len(_assign(scores)), len(pred_ops), len(gold_ops))
+        op_pairs = _assign(scores)
+        out[f"object_properties_{name}"] = prf(len(op_pairs), len(pred_ops), len(gold_ops))
+        matched: set[str] = set(cmap.values()) | {gold_ops[j].id for _, j in op_pairs}
 
         scores = np.zeros((len(pred_dps), len(gold_dps)))
         for i, p in enumerate(pred_dps):
@@ -405,6 +436,11 @@ def _ontology(
                     scores[i, j] = label_score(p.label, g.label, max_tier)
         pairs = _assign(scores)
         out[f"datatype_properties_{name}"] = prf(len(pairs), len(pred_dps), len(gold_dps))
+        matched |= {gold_dps[j].id for _, j in pairs}
+        if track.query_vocabulary:
+            out[f"query_vocabulary_coverage_{name}"] = query_coverage(
+                track.query_vocabulary, matched
+            )
         if not strict:
             same = sum(
                 datatype_family(pred_dps[i].datatype) == datatype_family(gold_dps[j].datatype)

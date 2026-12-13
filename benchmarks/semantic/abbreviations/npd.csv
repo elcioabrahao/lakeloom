@@ -1,0 +1,36 @@
+# NPD FactPages naming: prefixes and short words in table and column names, expanded for
+# matching only (FR-BEN-17). Used by the scorer, never given to Lakeloom. Compiled from the
+# column-name prefixes of the pinned schema (npd-schema.psql) and the FactPages' own table
+# names (e.g. wellbore_* tables use wlb*, field_* use fld*); not from the NPD ontology.
+abbreviation,expansion
+wlb,wellbore
+prl,production licence
+sea,seismic acquisition
+seis,seismic
+fld,field
+cmp,company
+fcl,facility
+baa,business arrangement area
+bsns,business
+arr,arrangement
+dsc,discovery
+prf,production field
+ptl,petroleum register licence
+petreg,petroleum register
+lsu,lithostratigraphic unit
+strat,stratigraphy
+litho,lithology
+tuf,transport utilisation facility
+pip,pipeline
+apa,awarded area
+blk,block
+blc,block
+qdr,quadrant
+npdid,npd id
+hst,history
+oper,operator
+poly,polygon
+totalt,total
+ncs,norwegian continental shelf
+dst,drill stem test
+lot,leak off test

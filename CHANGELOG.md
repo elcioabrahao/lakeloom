@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stages 1-6, and operational figures. The scores are written to `results.json` (schema
   in `docs/schemas/bench-results.schema.json`) and `report.md`. The quick profile takes
   about a minute.
+- Semantic benchmark, milestone B3 (ADR 0019): NPD Benchmark support.
+  - `load npd` stages the PostgreSQL dump through the throwaway `npd-db` container and
+    checks every level's row counts against the source.
+  - `gold npd` builds the reference from the NPD ontology and R2RML mappings, with the SQL
+    views resolved by sqlglot and the unresolvable mappings listed.
+  - New metric: query-vocabulary coverage (FR-BEN-21).
+  - The runner proposes large catalogs in foreign-key-ordered batches.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key

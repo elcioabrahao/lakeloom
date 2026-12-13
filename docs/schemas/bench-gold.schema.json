@@ -128,6 +128,14 @@
           "title": "Object Properties",
           "type": "array"
         },
+        "query_vocabulary": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Query Vocabulary",
+          "type": "array"
+        },
         "related": {
           "default": [],
           "items": {
@@ -145,6 +153,14 @@
             "$ref": "#/$defs/Term"
           },
           "title": "Terms",
+          "type": "array"
+        },
+        "unresolved_mappings": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/UnresolvedMapping"
+          },
+          "title": "Unresolved Mappings",
           "type": "array"
         }
       },
@@ -338,6 +354,31 @@
         "source"
       ],
       "title": "Term",
+      "type": "object"
+    },
+    "UnresolvedMapping": {
+      "additionalProperties": false,
+      "description": "A source mapping the builder could not attribute to base tables and columns (NPD:\nan R2RML term map whose SQL expression is not a plain column). Excluded from recall.",
+      "properties": {
+        "item": {
+          "title": "Item",
+          "type": "string"
+        },
+        "mapping": {
+          "title": "Mapping",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mapping",
+        "item",
+        "reason"
+      ],
+      "title": "UnresolvedMapping",
       "type": "object"
     }
   },

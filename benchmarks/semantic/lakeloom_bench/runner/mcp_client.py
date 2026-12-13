@@ -33,6 +33,11 @@ __all__ = ["CallRecord", "LakeloomClient", "Principal", "TokenSource", "ToolErro
 
 Principal = Literal["agent", "reviewer", "om_admin"]
 
+# The MCP SDK's default limit is 1 MiB per server-sent event; Lakeloom returns whole
+# exports in one response, and NPD's exceed it (ADR 0019, finding 4). The bench talks only
+# to the local dev stack, so it allows more.
+MAX_EVENT_BYTES = 64 * 1024 * 1024
+
 _GRANTS: dict[Principal, dict[str, str]] = {
     "agent": {
         "grant_type": "client_credentials",
@@ -121,7 +126,9 @@ class LakeloomClient:
         headers = {"Authorization": f"Bearer {self.tokens.get(who)}"}
         async with (
             httpx2.AsyncClient(headers=headers, timeout=self.timeout) as http,
-            streamable_http_client(f"{self.url}/mcp", http_client=http) as (read, write),
+            streamable_http_client(
+                f"{self.url}/mcp", http_client=http, max_sse_event_size=MAX_EVENT_BYTES
+            ) as (read, write),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
