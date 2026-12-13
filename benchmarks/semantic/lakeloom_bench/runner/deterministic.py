@@ -7,7 +7,9 @@ For one dataset at one level, against model ``bench_<dataset>_<level>``:
 3. ``scan_lake_source`` of the level's catalog with column profiles.
 4. ``propose_from_scan`` → ``submit_proposal`` → approval by the human reviewer
    (``review``), in foreign-key-ordered batches of tables that each fit one proposal part
-   (``batches``; ADR 0019 finding 1). The deterministic mapper is the only author.
+   (``batches``; ADR 0019 finding 1). Then the same scan is proposed once more, which
+   realizes the tables and columns of the approved concepts (R-DEDUPE, ADR 0012), and
+   that proposal is approved too. The deterministic mapper is the only author.
 5. Stage tools that need no agent:
    - ``harvest_vocabulary_candidates`` on the scanned column names;
    - ``assess_taxonomy_coverage`` with the scanned table names as topics.
@@ -240,6 +242,23 @@ async def run_deterministic(
         record.stage_seconds["propose"] = round(propose_seconds, 2)
         record.stage_seconds["review"] = round(review_seconds, 2)
 
+        # Second pass (ADR 0012, R-DEDUPE): proposing the same scan again realizes the
+        # tables and columns of the concepts approved above.
+        step = "realize"
+        t = time.monotonic()
+        again = await client.call(
+            "propose_from_scan", {"scan_id": record.scan_id, "model": record.model}
+        )
+        realization = again.get("proposal") or {}
+        if realization.get("id"):
+            record.proposals.append(str(realization["id"]))
+            await client.call("submit_proposal", {"proposal_id": realization["id"]})
+            decided = await review(client, realization, policy)
+            record.reviews.append(asdict(decided))
+            if decided.outcome.startswith("error:"):
+                raise ToolError("review_proposal", decided.outcome[6:], decided.message or "")
+        mark(step, t)
+
         step = "stage_tools"
         t = time.monotonic()
         columns = sorted(
@@ -286,8 +305,11 @@ async def run_deterministic(
     except Exception as exc:  # any failure ends the run; it is recorded, not raised
         record.status = "failed"
         record.stopped_at = step
-        code = exc.code if isinstance(exc, ToolError) else type(exc).__name__
-        record.error = {"code": code, "message": str(exc)[:2000]}
+        cause: BaseException = exc
+        while isinstance(cause, BaseExceptionGroup) and cause.exceptions:  # anyio task groups
+            cause = cause.exceptions[0]
+        code = exc.code if isinstance(exc, ToolError) else type(cause).__name__
+        record.error = {"code": code, "message": f"{type(cause).__name__}: {cause}"[:2000]}
         progress(f"{record.model}: stopped at {step}: {exc}")
     finally:
         record.finished_at = time.time()

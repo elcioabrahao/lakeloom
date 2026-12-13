@@ -11,7 +11,8 @@ Principals (all DEV ONLY, public dev credentials of the compose realm):
 - ``om_admin``: OpenMetadata's admin ``om-admin`` with the OM audience, used only by
   ``lakeloom-bench clean`` to delete bench models.
 
-Tokens are refreshed a minute before they expire and are never logged. Each call opens its
+Tokens are renewed whenever less than 270 s of their life is left (so a long call never
+outlives its token) and are never logged. Each call opens its
 own Streamable HTTP session; the client records every call (tool, seconds, outcome) for the
 operational metrics (spec §7).
 """
@@ -37,6 +38,7 @@ Principal = Literal["agent", "reviewer", "om_admin"]
 # exports in one response, and NPD's exceed it (ADR 0019, finding 4). The bench talks only
 # to the local dev stack, so it allows more.
 MAX_EVENT_BYTES = 64 * 1024 * 1024
+MIN_TOKEN_SECONDS = 270
 
 _GRANTS: dict[Principal, dict[str, str]] = {
     "agent": {
@@ -97,7 +99,10 @@ class TokenSource:
 
     def get(self, who: Principal) -> str:
         cached = self._cache.get(who)
-        if cached is not None and cached[1] - time.time() > 60:
+        # A call's session keeps using its token until the call ends (final requests and the
+        # session DELETE), and an approval can take minutes: renew unless most of the
+        # 5-minute dev lifetime is left.
+        if cached is not None and cached[1] - time.time() > MIN_TOKEN_SECONDS:
             return cached[0]
         try:
             response = httpx.post(self.token_url, data=_GRANTS[who], timeout=15)
@@ -140,7 +145,7 @@ class LakeloomClient:
         """``(structured content, text content)``; raises :class:`ToolError` on ``isError``."""
         started = time.monotonic()
         async with self._session(who) as session:
-            result = await session.call_tool(tool, args)
+            result = await session.call_tool(tool, args, read_timeout_seconds=self.timeout)
         seconds = time.monotonic() - started
         content = dict(result.structured_content or {})
         text = "\n".join(str(getattr(c, "text", "")) for c in result.content)

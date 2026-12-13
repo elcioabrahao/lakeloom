@@ -812,3 +812,23 @@ Answering the NPD queries over Lakeloom's model needs two things:
 Deterministic runs create no realizations (finding 2), so every query would return
 nothing, and the agent runs realize only some tables. The item becomes meaningful once
 `propose_from_scan` realizes table concepts. It is left for then.
+
+## Follow-up: realization pass and long calls (2026-12-13)
+
+- **Realization pass.** Finding 2 was partly the runner's: Lakeloom realizes the tables
+  and columns of approved concepts when the same scan is proposed a **second** time
+  (`R-DEDUPE`, ADR 0012). The deterministic runner now does that pass and approves it.
+  - MAP table coverage goes from 0 to 1.0 on both datasets, at every level.
+  - The SHACL data check now runs: 329 OMOP and 1383 NPD instances, all conforming.
+  - Strict F1 scores do not change. Column→term stays 0 because Lakeloom realizes a column
+    on its table's concept, while the gold expects a field term (`column_as_attribute`).
+  - OMOP L2 showed 0.90 of columns realized in one run; Lakeloom's 60 s model cache
+    probably still served the model as it was before the approval.
+  - The Lakeloom side, `get_next_steps` pointing at `build_map` instead of
+    `propose_from_scan`, is fixed in #48.
+- **Token renewal.** Approving NPD's realization proposal takes about 100 s, which is long
+  enough for a 5-minute dev token to expire before the MCP session's last requests. The
+  client now renews a token whenever less than 270 s of its life is left. Failures inside
+  anyio task groups are unwrapped, so the recorded error names the real cause.
+- **Baselines** re-promoted from sessions `20261213-201251-adhoc` (OMOP) and
+  `20261213-214327-adhoc` (NPD).
