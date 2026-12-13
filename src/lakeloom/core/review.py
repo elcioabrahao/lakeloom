@@ -42,7 +42,8 @@ such rebuild and retry; a second one is ``apply_failed``. A ``stale_base`` (an a
 base version, which no rebuild refreshes) is a ``conflict`` naming the entities (OM's
 operation ids mapped to term FQNs), with the hint to rebase and submit again (FR-OM-03).
 An ``APPLY_FAILED`` result (rc1 rolled the set back and keeps it; it can be applied again or
-discarded, ADR 0012) is ``upstream_unavailable`` quoting OM's messages; ``APPLIED`` with
+discarded, ADR 0012) quotes OM's messages; it is a ``conflict`` when OM refused a name it
+already has, else ``upstream_unavailable``; ``APPLIED`` with
 failed operations is a warning on the record.
 The OM state is stored after every side. After the parts, realizations are tagged
 (``add_asset_tags`` / ``remove_asset_tags``), skipping op keys in
@@ -655,13 +656,23 @@ class ReviewService:
         failed = 0 if result is None else result.operations_failed
         if str(cs.state) != "APPLIED":
             await self._proposals.save(p)
+            # A name OM already has conflicts with the model's state; any other failure is
+            # OM's to explain (FR-AGT-05: an outage is the only "retry later").
+            duplicate = _names_taken(result)
             raise LakeloomError(
-                "upstream_unavailable",
+                "conflict" if duplicate else "upstream_unavailable",
                 f"OpenMetadata did not apply change set {cs_id} (state {cs.state}, "
                 f"{failed} operation(s) failed{_failures(result)})",
-                "OpenMetadata rolled the change set back and keeps it: approve again to re-run "
-                "it once the cause is fixed, or call rebase_proposal to re-draft it from "
-                "OpenMetadata's current state (ADR 0012)",
+                (
+                    "a term with that name is already in the model (perhaps from another "
+                    "proposal approved meanwhile): reject this proposal or request changes "
+                    "so the author renames or reuses the existing term; "
+                    if duplicate
+                    else ""
+                )
+                + "OpenMetadata rolled the change set back and keeps it: approve again to "
+                "re-run it once the cause is fixed, or call rebase_proposal to re-draft it "
+                "from OpenMetadata's current state (ADR 0012)",
             )
         if failed:  # applied, yet OM reports failed operations: a retry would not re-run them
             run.warnings.append(
@@ -897,6 +908,15 @@ def _derived_bases(part: ProposalPart, model: str) -> set[str]:
         elif isinstance(op, AddSynonym) and _local(op.concept_fqn, model) not in agent:
             out.add(_local(op.concept_fqn, model))
     return out
+
+
+def _names_taken(result: OMApplicationResult | None) -> bool:
+    """OM refused an operation because a term with the same name exists."""
+    if result is None:
+        return False
+    return any(
+        r.status == "FAILED" and r.message and "already exists" in r.message for r in result.results
+    )
 
 
 def _failures(result: OMApplicationResult | None) -> str:
