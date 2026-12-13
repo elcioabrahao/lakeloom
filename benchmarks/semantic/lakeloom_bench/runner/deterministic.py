@@ -22,6 +22,7 @@ failure stops the run, keeps everything gathered so far and records where it sto
 (NFR-BEN-09).
 """
 
+import asyncio
 import json
 import time
 from collections.abc import Callable
@@ -69,6 +70,8 @@ REQUIRED_TOOLS: tuple[str, ...] = (
 # Estimated operations per proposal batch: below OpenMetadata's limit of 1000 operations
 # per native change set, with room for axioms the estimate does not count.
 BATCH_BUDGET = 800
+# How long a release waits for the Git publication of just-approved changes.
+GIT_WAIT_SECONDS = 300
 
 _RDF_FORMATS = {"turtle": "turtle", "skos": "turtle", "jsonld": "json-ld", "rdfxml": "xml"}
 
@@ -110,10 +113,22 @@ class RunRecord:
 
 
 async def release_model(client: LakeloomClient, model: str) -> dict[str, Any]:
-    out = await client.confirm("create_release", {"model": model})
+    # Approval publishes to Git asynchronously; a release asked for too early is refused
+    # with "not in Git yet". Wait for the publication, as an operator would.
+    waited = 0.0
+    while True:
+        try:
+            out = await client.confirm("create_release", {"model": model})
+            break
+        except ToolError as exc:
+            if "not in Git yet" not in exc.message or waited >= GIT_WAIT_SECONDS:
+                raise
+            await asyncio.sleep(10)
+            waited += 10
     released = (out.get("result") or {}).get("release") or {}
     version = str(released.get("version") or "") if out.get("released") else ""
     result: dict[str, Any] = {
+        "waited_for_git_seconds": waited,
         "created": bool(version),
         "version": version,
         "tag": released.get("tag"),

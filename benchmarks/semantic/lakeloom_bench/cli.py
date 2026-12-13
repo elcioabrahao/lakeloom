@@ -1,15 +1,16 @@
 """``lakeloom-bench``: the semantic benchmark's command line (FR-BEN-28).
 
 B0 provides ``fetch``; B1 ``load`` and ``gold``; B2 ``run``, ``score``, ``report``, ``all`` and
-``clean``. ``findings``, ``compare`` and ``baseline`` arrive with B5.
+``clean``; B4 agent mode; B5 ``findings``, ``compare`` and ``baseline``.
 """
 
 import asyncio
 import dataclasses
 import json
 import time
+from datetime import date
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Any, cast
 
 import typer
 
@@ -24,6 +25,20 @@ from lakeloom_bench.load.levels import Level, parse_levels
 from lakeloom_bench.load.register import om_bot_token, register_catalog
 from lakeloom_bench.load.runner import LeakageError, load_level
 from lakeloom_bench.profiles import AgentSettings, Mode, load_profile
+from lakeloom_bench.report.baseline import (
+    BASELINES_DIR,
+    Delta,
+    VersionMismatchError,
+    baseline_from_results,
+)
+from lakeloom_bench.report.baseline import check as check_baseline
+from lakeloom_bench.report.baseline import compare as compare_results
+from lakeloom_bench.report.findings import (
+    Finding,
+    group_findings,
+    render_findings,
+    session_findings,
+)
 from lakeloom_bench.report.render import render_report
 from lakeloom_bench.report.results import ResultsFile, dump_results
 from lakeloom_bench.runner.agent import AgentConfig
@@ -469,6 +484,164 @@ def clean(
     for slug in models:
         counts = asyncio.run(delete_model(client, settings.om_url, slug))
         typer.echo(f"deleted {slug}: {counts}")
+
+
+def _results(settings: BenchSettings, session: str) -> tuple[Path, dict[str, object]]:
+    folder = _session_dir(settings, session)
+    path = folder / "results.json"
+    if not path.exists():
+        _do_score(settings, folder)
+    return folder, json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.command()
+def findings(
+    sessions: Annotated[list[str], typer.Argument(help="One or more session ids, or 'latest'.")],
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Print the backlog file instead of writing it.")
+    ] = False,
+    top: Annotated[int, typer.Option("--top", min=1, help="Groups to detail.")] = 15,
+    data_dir: DataDir = None,
+) -> None:
+    """Classify every miss and false positive by root cause.
+
+    Groups them (cause, stage, track), ranks the groups by how much F1 fixing them would
+    gain, and names the Lakeloom component each points at. With several sessions (e.g. the
+    deterministic runs of both datasets and an agent session) the findings are merged.
+    Writes docs/backlog/bench-findings-<date>.md, the input for improvement pull requests,
+    and findings.json in each session. It never edits product code.
+    """
+    settings = _settings(data_dir)
+    found: list[Finding] = []
+    merged: dict[str, Any] = {"runs": []}
+    names: list[str] = []
+    for session in sessions:
+        folder, results = _results(settings, session)
+        names.append(folder.name)
+        run_findings, groups = session_findings(folder, settings.resolved_data_dir())
+        found += run_findings
+        merged["runs"] += cast("list[Any]", results.get("runs") or [])
+        (folder / "findings.json").write_text(
+            json.dumps(
+                {
+                    "groups": [
+                        {k: v for k, v in dataclasses.asdict(g).items() if k != "examples"}
+                        for g in groups
+                    ],
+                    "findings": [dataclasses.asdict(f) for f in run_findings],
+                },
+                indent=1,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    groups = group_findings(found, merged)
+    text = render_findings(groups, ", ".join(names), top=top)
+    if dry_run:
+        typer.echo(text)
+        return
+    target = find_repo_root() / "docs" / "backlog" / f"bench-findings-{date.today().isoformat()}.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    typer.echo(f"{len(found)} findings in {len(groups)} groups: {target}")
+
+
+def _print_deltas(deltas: list[Delta], only_changes: bool = True) -> None:
+    for d in deltas:
+        if only_changes and (d.change is None or abs(d.change) < 0.0005):
+            continue
+        dataset, level, mode, track, metric = d.key
+        typer.echo(
+            f"  {dataset} {level} {mode} {track} {metric}: "
+            f"{d.before} -> {d.after} ({'+' if (d.change or 0) >= 0 else ''}{d.change})"
+        )
+
+
+@app.command()
+def compare(
+    before: Annotated[str, typer.Argument(help="Earlier session id.")],
+    after: Annotated[str, typer.Argument(help="Later session id, or 'latest'.")],
+    force: Annotated[
+        bool, typer.Option("--force", help="Compare across scorer or gold versions.")
+    ] = False,
+    data_dir: DataDir = None,
+) -> None:
+    """Show how every F1 changed between two sessions (spec §9 findings loop)."""
+    settings = _settings(data_dir)
+    _, a = _results(settings, before)
+    _, b = _results(settings, after)
+    try:
+        deltas, notes = compare_results(a, b, force=force)
+    except VersionMismatchError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    for note in notes:
+        typer.echo(note)
+    changed = [d for d in deltas if d.change is not None and abs(d.change) >= 0.0005]
+    typer.echo(f"{len(deltas)} shared scores, {len(changed)} changed:")
+    _print_deltas(deltas)
+
+
+baseline_app = typer.Typer(
+    help="Committed regression baselines (scores only) and the gate (FR-BEN-29).",
+    no_args_is_help=True,
+)
+app.add_typer(baseline_app, name="baseline")
+
+
+@baseline_app.command("promote")
+def baseline_promote(
+    session: Annotated[str, typer.Argument(help="Session id, or 'latest'.")],
+    data_dir: DataDir = None,
+) -> None:
+    """Make a session's deterministic scores the committed baselines.
+
+    Writes benchmarks/semantic/baselines/<dataset>.json for every dataset in the session
+    (scores only, no data). Commit them in the pull request that changed the scores.
+    """
+    settings = _settings(data_dir)
+    _, results = _results(settings, session)
+    BASELINES_DIR.mkdir(parents=True, exist_ok=True)
+    for dataset in sorted(cast("dict[str, str]", results.get("gold_versions") or {})):
+        baseline = baseline_from_results(results, dataset)
+        if not baseline["levels"]:
+            continue
+        path = BASELINES_DIR / f"{dataset}.json"
+        path.write_text(json.dumps(baseline, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        typer.echo(f"{dataset}: baseline for levels {sorted(baseline['levels'])}: {path}")
+
+
+@baseline_app.command("check")
+def baseline_check(
+    session: Annotated[str, typer.Argument(help="Session id, or 'latest'.")],
+    tolerance: Annotated[
+        float, typer.Option("--tolerance", help="Largest allowed strict-F1 drop.")
+    ] = 0.02,
+    force: Annotated[bool, typer.Option("--force")] = False,
+    data_dir: DataDir = None,
+) -> None:
+    """Fail (exit 1) when a deterministic strict F1 dropped below the baseline.
+
+    Only deterministic runs gate; agent scores are reported elsewhere and never gate. A
+    level the session did not run is not checked.
+    """
+    settings = _settings(data_dir)
+    _, results = _results(settings, session)
+    try:
+        regressions, deltas, notes = check_baseline(results, tolerance=tolerance, force=force)
+    except VersionMismatchError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2) from None
+    for note in notes:
+        typer.echo(note)
+    if regressions:
+        typer.echo(
+            f"REGRESSION: {len(regressions)} strict F1 scores dropped by more than {tolerance}:"
+        )
+        _print_deltas(regressions, only_changes=False)
+        raise typer.Exit(1)
+    typer.echo(f"baseline check passed ({len(deltas)} scores compared, tolerance {tolerance})")
 
 
 def main() -> None:

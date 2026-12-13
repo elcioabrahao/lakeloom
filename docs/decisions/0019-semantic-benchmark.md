@@ -1,6 +1,6 @@
 # 0019. Semantic benchmark (OMOP + NPD)
 
-- Status: accepted (B0 to B4, 2026-12-13); later milestones add to it
+- Status: accepted (B0 to B5, 2026-12-13); B6 (stretch) would add to it
 - Date: 2026-12-13
 - Requirements: FR-BEN-01 … FR-BEN-32, NFR-BEN-01 … NFR-BEN-10
 
@@ -645,6 +645,27 @@ reports (unit-tested).
   proposals.
 - **No taxonomy:** none of the hierarchy proposals applied (finding 5).
 
+### Acceptance re-run with review rounds (OMOP L2, Haiku 5.5, 3 repetitions)
+
+| Rep | Agent | Rounds | Cost (USD) | Reviews applied | Realizations | S5 object props | S5 datatype props |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | completed | 2 | 0.28 | 1 | 1 | 0.000 | 0.000 |
+| 2 | budget exhausted | 3 | 0.84 | 13 | 75 | 0.296 | 0.745 |
+| 3 | completed | 3 | 0.68 | 6 | 35 | 0.877 | 0.745 |
+
+- **Totals:** 11.6 minutes and US$ 1.80. Every transcript passed the leakage check.
+- **Rounds matter:** they let the agent go on to realizations (75 and 35).
+- **What they did not change:**
+  - The MAP column metric stays 0, because Lakeloom realizes columns on the table's
+    concept while the gold maps each column to a field term (`other:column_as_attribute`).
+  - Haiku never attempted a hierarchy.
+- **Repetition 1:** `propose_from_scan` failed on the agent's partial scans several times
+  (finding 6). The agent then gave up on it and proposed bare concepts by hand, so the
+  repetition has no properties.
+- **Budget overshoot:** the cost guard reads OpenRouter usage once per review interval
+  (15 s), so a run can overshoot `max_cost_usd` by one interval's spend (repetition 2:
+  US$ 0.84 for a US$ 0.75 budget).
+
 ### Findings (added)
 
 5. **Name collisions surface only at approval, with a misleading code.** An agent's
@@ -659,3 +680,95 @@ reports (unit-tested).
    re-scans in pieces. `propose_from_scan` on a piece then refuses relations to concepts
    of other pieces (finding 1 again). A compact scan result (summary plus `scan_id`,
    records on request) would avoid this.
+
+## B5: findings and regression (2026-12-13)
+
+### Findings (FR-BEN-26, FR-BEN-27)
+
+- **Classification:** `report/findings.py` gives every miss (gold item not matched,
+  relaxed alignment) and every false positive one root cause, by first-match rules
+  documented in the module. It uses the spec's causes plus sub-causes of `other` where a
+  rule knows more (`other:column_as_attribute`, `other:no_realizations`,
+  `other:column_not_realized`, `other:fk_column_as_attribute`,
+  `other:grouping_not_inferred`).
+- **Weighting:**
+  - A finding that stands for many items (no realization at all: every gold column) has
+    a weight.
+  - An agent stopped by its budget adds **one** `budget_exhausted` finding for the run;
+    its misses keep their own causes, since marking every miss "budget" hid the real
+    ones.
+  - A failed run makes its misses `tool_error`.
+- **Grouping and ranking:** findings are grouped by (dataset, track, stage, metric, side,
+  cause) and ranked by the F1 gain if the group alone were fixed, averaged over the runs
+  it appears in. Each group gets a finding id `BF-<date>-<n>`, the suspected component
+  (stage-specific where it differs: a missing hierarchy points at `core/taxonomy`, a
+  missing relation at `core/mapper R-FK`), a proposed improvement and the requirement ids.
+- **Sessions:** `findings` takes several sessions and merges them. It writes
+  `docs/backlog/bench-findings-<date>.md` and `findings.json` per session, and never edits
+  product code.
+
+### Comparison and gate (FR-BEN-29, spec §9)
+
+- **`compare a b`:** every F1 the two sessions share. Different scorer or gold versions
+  are refused unless `--force`, and a forced comparison says so.
+- **Baselines:** `benchmarks/semantic/baselines/<dataset>.json` holds scores only: every
+  strict and relaxed F1 of the deterministic runs, per level and track, with the scorer
+  and gold versions.
+- **`baseline check`:**
+  - **Fails** (exit 1) when a deterministic **strict** F1 drops by more than 0.02 below
+    the baseline, **or disappears** (failed run, skipped track) for a level the session
+    ran.
+  - **Ignores** levels the session did not run.
+  - Agent scores never gate.
+- **Committed baselines:** OMOP from session `20261213-175517-adhoc` and NPD from
+  `20261213-180943-adhoc`, deterministic, L0–L3, scorer 1, gold `omop-1` / `npd-1`.
+
+### Artificial regression (acceptance)
+
+1. **Disable the rule:** in a throwaway worktree on branch `scratch/no-fk-rule` (never
+   pushed, deleted afterwards), `core/mapper.py`'s R-FK function returned no relations.
+   The `lakeloom:dev` image was built from that worktree and the Lakeloom container
+   restarted.
+2. **Run with the rule off:** `run omop --levels L1` then `baseline check latest` gave
+   `REGRESSION: omop L1 deterministic schema 5_ontology.object_properties_strict.f1:
+   0.8768 -> 0.0`, exit code 1.
+3. **Restore:** the image was rebuilt from the real code. The same run and check passed
+   again (22 scores compared).
+
+### Runner fix found while baselining
+
+`create_release` right after the last approval can be refused with "approved changes …
+are not in Git yet": the Git publication is asynchronous, and NPD's is large. The release
+step now retries every 10 s while that is the reason, for up to 5 minutes, and records
+`waited_for_git_seconds` (up to 40 s for NPD).
+
+### CI (NFR-BEN-10)
+
+The `.github/workflows/bench.yml` workflow (`Semantic benchmark`):
+
+- **Triggers:** manual, plus a nightly schedule that runs only when the repository variable
+  `BENCH_NIGHTLY` is `true`.
+- **Steps:** start the stack with the bench overlay, run the quick profile, then
+  `baseline check`.
+- **Output:** uploads report, results and findings. Agent mode never runs in CI.
+
+### First full run (deviation)
+
+The spec asks for the `full` profile once after B5. Its agent part (two datasets, four
+levels, three repetitions: 24 agent runs) would cost about US$ 15 at the measured Haiku
+prices, more than the owner's OpenRouter budget. The first "full" record is therefore:
+
+- the deterministic sessions of both datasets at every level;
+- the OMOP L2 agent session (3 repetitions, with review rounds).
+
+Their reports are in `benchmarks/semantic/reports/` and their merged findings in
+`docs/backlog/bench-findings-2026-12-13.md` (28 groups).
+
+The top groups:
+
+- no realizations from `propose_from_scan` (MAP empty);
+- no hierarchy at all;
+- no relations without declared keys;
+- columns modelled as attributes instead of terms;
+- vocabulary values not used;
+- NPD abbreviations.
