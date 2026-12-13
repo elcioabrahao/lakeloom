@@ -1,0 +1,33 @@
+"""Benchmark settings (environment prefix ``LAKELOOM_BENCH_``)."""
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+__all__ = ["BenchSettings", "find_repo_root"]
+
+
+def find_repo_root(start: Path | None = None) -> Path:
+    """The nearest directory at or above ``start`` that holds ``benchmarks/semantic``.
+
+    Falls back to ``start`` (default: the working directory) outside a checkout.
+    """
+    here = (start or Path.cwd()).resolve()
+    for candidate in (here, *here.parents):
+        if (candidate / "benchmarks" / "semantic").is_dir():
+            return candidate
+    return here
+
+
+class BenchSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LAKELOOM_BENCH_", extra="ignore")
+
+    # Downloads, Delta lake and run outputs; git-ignored (NFR-BEN-05).
+    data_dir: Path | None = None
+
+    def resolved_data_dir(self) -> Path:
+        return self.data_dir if self.data_dir is not None else find_repo_root() / ".bench-data"
+
+    @property
+    def cache_dir(self) -> Path:
+        return self.resolved_data_dir() / "cache"

@@ -1,0 +1,20 @@
+# The benchmark package, installed only through the root project's `bench` dependency group
+# (NFR-BEN-08): `uv sync --group bench`, then `uv run --group bench lakeloom-bench --help`.
+# Its third-party dependencies are declared in that group, not here. Not published.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lakeloom-bench"
+version = "0.1.0"
+description = "Semantic benchmark for Lakeloom (OMOP CDM + NPD). Development tool; not published."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+lakeloom-bench = "lakeloom_bench.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lakeloom_bench"]

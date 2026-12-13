@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Semantic benchmark, milestone B0 (ADR 0019): `benchmarks/semantic` with
+  `lakeloom-bench fetch`, which downloads the pinned OMOP GiBleed and NPD Benchmark files
+  and verifies them by SHA-256; the `bench` dependency group; and the compose overlay
+  `docker-compose.bench.yml` with `lakeloom-sources.bench.yaml`.
+- `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
+  `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
+  any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key
+  cycles and self-references. The scripts keep their CLI and behaviour.
 - Dev realm: client `textloom-agent` for Textloom (default scopes `lakeloom:read` and
   `lakeloom:propose`, no optional scopes).
 

@@ -137,6 +137,24 @@ Apache-2.0) at build time only.
 | [RESPX](https://lundberg.github.io/respx/) | Jonas Lundberg | BSD-3-Clause |
 | [pySHACL](https://github.com/RDFLib/pySHACL) and [OWL-RL](https://github.com/RDFLib/OWL-RL) | Ashley Sommer, Nicholas Car (RDFLib) | Apache-2.0; W3C Software License |
 | [pip-audit](https://github.com/pypa/pip-audit) | Alex Cameron (Trail of Bits), PyPA | Apache-2.0 |
+| [SciPy](https://scipy.org/) and [NumPy](https://numpy.org/) (`bench` group) | The SciPy and NumPy developers | BSD-3-Clause (NumPy also bundles 0BSD, MIT, Zlib and CC0-1.0 parts) |
+| [SQLGlot](https://github.com/tobymao/sqlglot) (`bench` group) | Toby Mao | MIT |
+| [Psycopg 3](https://www.psycopg.org/psycopg3/) (`bench` group) | Daniele Varrazzo and the Psycopg team | LGPL-3.0-only (used unmodified as a library by the benchmark, which is not shipped) |
+
+## Semantic benchmark datasets (downloaded, never committed or shipped)
+
+`lakeloom-bench fetch` downloads these files to `.bench-data/` (git-ignored) on the
+developer's machine. Lakeloom does not redistribute them. The exact URLs, versions and
+SHA-256 checksums are pinned in
+[`benchmarks/semantic/lakeloom_bench/datasets/manifest.yaml`](benchmarks/semantic/lakeloom_bench/datasets/manifest.yaml);
+the licence review is in
+[ADR 0019](docs/decisions/0019-semantic-benchmark.md).
+
+| Dataset | Source | Terms |
+|---------|--------|-------|
+| Eunomia *GiBleed* (CDM v5.3, synthetic patients) | [OHDSI/EunomiaDatasets](https://github.com/OHDSI/EunomiaDatasets) | Apache-2.0. Includes a subset of the OMOP Standardized Vocabularies (SNOMED CT, RxNorm, LOINC, CVX, ICD-10-CM, NDC), whose owners' terms continue to apply to that content |
+| OMOP CDM v5.3 table- and field-level specification | [OHDSI/CommonDataModel](https://github.com/OHDSI/CommonDataModel) | Apache-2.0 |
+| NPD Benchmark v1.10.1 (dataset dump, schema, OWL 2 QL ontology, R2RML mappings, queries) | [ontop/npd-benchmark](https://github.com/ontop/npd-benchmark) | Apache-2.0 for the repository. The data derive from the [NPD FactPages](https://factpages.sodir.no/), which state that their content "may be used in accordance with [Norwegian Licence for Open Government Data](https://data.norge.no/nlod/en) (NLOD)" |
 
 ## License compatibility
 

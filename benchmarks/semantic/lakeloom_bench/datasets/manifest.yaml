@@ -1,0 +1,368 @@
+# Pinned third-party artefacts of the semantic benchmark (FR-BEN-02, NFR-BEN-01).
+#
+# Committed; the files themselves are not (NFR-BEN-05). `lakeloom-bench fetch <dataset>`
+# downloads each artefact to .bench-data/cache/<path>, verifies its SHA-256 and refuses a
+# mismatch. URLs point at commits, never at branches, so they cannot move. Licences are
+# discussed in docs/decisions/0019-semantic-benchmark.md.
+#
+# To change a pin: download the new file, inspect it, update url/version/sha256/size/
+# retrieved here, and note the change in the ADR.
+schema_version: 1
+datasets:
+  omop:
+    title: OMOP CDM v5.3, Eunomia GiBleed (OHDSI)
+    artefacts:
+      - id: gibleed_cdm53
+        description: Synthetic GiBleed patients as CDM v5.3.1 CSV files, including the vocabulary tables
+        url: https://raw.githubusercontent.com/OHDSI/EunomiaDatasets/3d349dcdd79cc346b8e36eb837e49feffe7f7497/datasets/GiBleed/GiBleed_5.3.zip
+        version: "GiBleed_5.3 @ OHDSI/EunomiaDatasets 3d349dc"
+        sha256: 081b82e84c90e2904e02c26546e46412b01cce566071c77e0c4a355c2d0612f9
+        size: 6861852
+        licence: "Apache-2.0 (EunomiaDatasets). Includes an OMOP Standardized Vocabularies subset (SNOMED, RxNorm, LOINC, CVX, ICD10CM, NDC) whose owners' terms apply; local use only, never redistributed."
+        retrieved: "2026-12-13"
+        path: omop/GiBleed_5.3.zip
+      - id: cdm53_table_level
+        description: CDM v5.3 table-level specification (tableDescription, userGuidance, ...)
+        url: https://raw.githubusercontent.com/OHDSI/CommonDataModel/dd85c0d30bb3dd4bd16c5dbef7dbf9dd93075fa2/inst/csv/OMOP_CDMv5.3_Table_Level.csv
+        version: "v5.3.2 @ OHDSI/CommonDataModel dd85c0d"
+        sha256: 41a3141745b00ca6d2e4d159429d4245179c4887ee1ec096a203312cff33483f
+        size: 39273
+        licence: "Apache-2.0 (OHDSI CommonDataModel)"
+        retrieved: "2026-12-13"
+        path: omop/OMOP_CDMv5.3_Table_Level.csv
+      - id: cdm53_field_level
+        description: CDM v5.3 field-level specification (userGuidance, keys, fkDomain, ...)
+        url: https://raw.githubusercontent.com/OHDSI/CommonDataModel/dd85c0d30bb3dd4bd16c5dbef7dbf9dd93075fa2/inst/csv/OMOP_CDMv5.3_Field_Level.csv
+        version: "v5.3.2 @ OHDSI/CommonDataModel dd85c0d"
+        sha256: 04dc596bb963d1c9827d07da885e347fb77acf7ecce298cc8fb26229e2246c0c
+        size: 109177
+        licence: "Apache-2.0 (OHDSI CommonDataModel)"
+        retrieved: "2026-12-13"
+        path: omop/OMOP_CDMv5.3_Field_Level.csv
+  npd:
+    title: NPD Benchmark v1.10.1 (Ontop, NPD FactPages)
+    artefacts:
+      - id: npd_dump_postgres
+        description: PostgreSQL dump of the original NPD dataset (schema, primary keys and data)
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/data/postgres/npd.psql
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: de318f9a8e0a0f8530c730fa9775c8fbb3027046ea95ea57488407121de807a3
+        size: 37952795
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/npd.psql
+      - id: npd_schema_postgres
+        description: PostgreSQL schema only
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/data/postgres/schema_only/npd-schema.psql
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 2c7ab507908e1f5a348b09f1194cb7e280396cef7d0d3b1ffb467f5a93389fae
+        size: 48768
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/npd-schema.psql
+      - id: npd_fkeys_postgres
+        description: PostgreSQL foreign keys
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/data/postgres/schema_only/npd-fkeys.psql
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 48d7e0e3e7cf5c1617ef32a4718e42837c428f1d5d37ca8da421a573c96681fb
+        size: 21893
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/npd-fkeys.psql
+      - id: npd_ontology
+        description: OWL 2 QL NPD ontology (gold; never loaded into the lake)
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/ontology/npd-v2-ql.owl
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 0436de7c28f8fb8a0392dbe808d63d6f1be4dc6da9ee1500ecf0f1952e6e783a
+        size: 1510199
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/npd-v2-ql.owl
+      - id: npd_r2rml_postgres
+        description: R2RML mappings for PostgreSQL (gold)
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/mappings/postgres/npd-v2-ql.r2rml
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: bede96f0040d2a57ebb02403033a185ea46c866d8b7123c21775fa27cee81fe9
+        size: 787755
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/npd-v2-ql.r2rml
+      - id: npd_query_01
+        description: Benchmark SPARQL query 01
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/01.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: d330bbeeff75f5d592760150f127bcfd2dd438a15ca9479b0ec4a5c5651c0b29
+        size: 553
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/01.rq
+      - id: npd_query_02
+        description: Benchmark SPARQL query 02
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/02.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: b33eff95f274d37fd9530305482510dd81f443b068f1cf0b6f85a543cca8055d
+        size: 584
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/02.rq
+      - id: npd_query_03
+        description: Benchmark SPARQL query 03
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/03.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 04b4c2b22ed6e1723a11904e5b0a1fefaf3633721049e38926d1d32feb901516
+        size: 513
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/03.rq
+      - id: npd_query_04
+        description: Benchmark SPARQL query 04
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/04.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: c440d9eca2b97d37b8a55ac4dc5ee13d178e00aa751b9c03ee6c690734e56f92
+        size: 576
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/04.rq
+      - id: npd_query_05
+        description: Benchmark SPARQL query 05
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/05.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: ed33d31115eba1eb664604eb22026dfd1d1127a46ac5a7c5594702f89b64844d
+        size: 566
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/05.rq
+      - id: npd_query_06
+        description: Benchmark SPARQL query 06
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/06.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 6d49afc960c71b0eaea04d0d1e72ca48029e0378f913056ab12c54edc43d6d5a
+        size: 688
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/06.rq
+      - id: npd_query_07
+        description: Benchmark SPARQL query 07
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/07.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 359102307eee8449dac1f8c6a1fc4442cf946514a577ec3c720beda4fd9d8c43
+        size: 600
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/07.rq
+      - id: npd_query_08
+        description: Benchmark SPARQL query 08
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/08.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: c832171223d8729e2eb909477f86634f6da03a52034f7aeb999d167409ee8ee7
+        size: 455
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/08.rq
+      - id: npd_query_09
+        description: Benchmark SPARQL query 09
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/09.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 55ebe585d0d297de96702ff85f5aa906e01a5d59a0ed85521d2afd84e3916f9d
+        size: 448
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/09.rq
+      - id: npd_query_10
+        description: Benchmark SPARQL query 10
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/10.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 062738d4c9b5647b5bac13b35afaedc44eb1a8821ad8aa8e4f85262773530b51
+        size: 428
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/10.rq
+      - id: npd_query_11
+        description: Benchmark SPARQL query 11
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/11.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 9845da2995656d2fba9f48e7e4c50db7f322e57b6d81ebc0748b6aad411f5d7a
+        size: 724
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/11.rq
+      - id: npd_query_12
+        description: Benchmark SPARQL query 12
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/12.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 244976c6dffc521c6dcb424c83c650047b28586d398bb834f42865ec73dcb1fa
+        size: 924
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/12.rq
+      - id: npd_query_13
+        description: Benchmark SPARQL query 13
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/13.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 3c23fd7387b2a3e3ba33e8dd9b84d08c2bf402141f648cbb121b75dfe6f3b5c3
+        size: 434
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/13.rq
+      - id: npd_query_14
+        description: Benchmark SPARQL query 14
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/14.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 18fcbb914beb5878321eb9183fc574c45a6330b22b34f36e75a28f2762e71451
+        size: 526
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/14.rq
+      - id: npd_query_15
+        description: Benchmark SPARQL query 15
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/15.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 85a92ea48694c0618ec24ad6d2366cc4c388376789cf0a0b7aacfe17d364cb41
+        size: 596
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/15.rq
+      - id: npd_query_16
+        description: Benchmark SPARQL query 16
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/16.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 053c308096e2dff8dba1dd7bb9b011739606daf82bf48d5ee67499111407ae65
+        size: 466
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/16.rq
+      - id: npd_query_17
+        description: Benchmark SPARQL query 17
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/17.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: a3c0e67e52269b7da696d3f581e2b25bd8756d82d53948d69ce4818dda26bc11
+        size: 598
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/17.rq
+      - id: npd_query_18
+        description: Benchmark SPARQL query 18
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/18.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 98121522b07477a87d6bf51a407efaf1df664b727665d8f58574558ec7223588
+        size: 531
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/18.rq
+      - id: npd_query_19
+        description: Benchmark SPARQL query 19
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/19.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: ba141614455ab1b20745038d8bf03923853ae1a08c1779a15dc1433a15120294
+        size: 636
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/19.rq
+      - id: npd_query_20
+        description: Benchmark SPARQL query 20
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/20.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: bae279e85f34f52753db50edf82e5c84d9ab3117aa192491954406762595f183
+        size: 444
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/20.rq
+      - id: npd_query_21
+        description: Benchmark SPARQL query 21
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/21.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: ed2e05f7bbce00f4f3b7471008dbd5faeed41d98d1a6df3572cd97700d90764a
+        size: 444
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/21.rq
+      - id: npd_query_22
+        description: Benchmark SPARQL query 22
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/22.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 9ac33404384f5bfa5d5a52321f7586c3e63b03fff2b3369c32935baddc5bab16
+        size: 477
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/22.rq
+      - id: npd_query_23
+        description: Benchmark SPARQL query 23
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/23.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: bd89a6c92b8bec204f0111fa610846f3025c6a7de0b3c25deb589e3b8f8205e4
+        size: 528
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/23.rq
+      - id: npd_query_24
+        description: Benchmark SPARQL query 24
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/24.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: a6a4d6c05931b91a757bb5b495dcb9d408156be7e495e0d3f2c33b2d1de09ed4
+        size: 745
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/24.rq
+      - id: npd_query_25
+        description: Benchmark SPARQL query 25
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/25.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 3c757ce348d63a00ae268fad40bda19c1346cd61b2235b384d87e0e1b7ebf5f1
+        size: 430
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/25.rq
+      - id: npd_query_26
+        description: Benchmark SPARQL query 26
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/26.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: a9807e738f30ec815e049767f8db944cc0de15c003066fcc886f3310fcfb7f3f
+        size: 627
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/26.rq
+      - id: npd_query_27
+        description: Benchmark SPARQL query 27
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/27.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 25291294a39a753da92c96c2807a9de3eb8e91914b55e88992103137eb1cc4b2
+        size: 668
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/27.rq
+      - id: npd_query_28
+        description: Benchmark SPARQL query 28
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/28.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 064931ff3ac99f3f7b40da9a66683a1eafb7dc4f114a890ff4ef74a4fc0ca8a5
+        size: 369
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/28.rq
+      - id: npd_query_29
+        description: Benchmark SPARQL query 29
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/29.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 2574561fe472c97115659c43507fe0ce9bcc0303ad0ed48aaf344bf0f72e4a5e
+        size: 461
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/29.rq
+      - id: npd_query_30
+        description: Benchmark SPARQL query 30
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/30.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 1575f56c4f299664b407450d7ebbff464e008dfb96f6cea73f5676a891331973
+        size: 683
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/30.rq
+      - id: npd_query_31
+        description: Benchmark SPARQL query 31
+        url: https://raw.githubusercontent.com/ontop/npd-benchmark/5b1eeb39c36c0dd5c69c835fd93d204d19be30dd/queries/31.rq
+        version: "v1.10.1 @ ontop/npd-benchmark 5b1eeb3"
+        sha256: 5227e6a6f063dcb3d34e071e338ae8fda48c96faf542605a469bb0de014ace7d
+        size: 784
+        licence: "Apache-2.0 (ontop/npd-benchmark repository). The data derive from the NPD FactPages, published under the Norwegian Licence for Open Government Data (NLOD); see ADR 0019."
+        retrieved: "2026-12-13"
+        path: npd/queries/31.rq
