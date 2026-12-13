@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The mapper's placeholder description for a concept from an undocumented table
+  ("Concept derived from table <name>.") no longer counts as a definition. This applies to
+  the glossary quality block, `validate_thesaurus`, `get_annotation_stats` and the next
+  step that asks for definitions. A model built from a lake without comments used to
+  report itself 100 % defined. Found by the semantic benchmark (ADR 0019, finding 3).
+
 - `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
   400 `query param description must not be null`), although `definition` is optional. The
   term is now created with an empty description. Found by Textloom's contract tests.

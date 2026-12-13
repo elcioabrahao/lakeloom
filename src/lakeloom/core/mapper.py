@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from lakeloom.core.definitions import placeholder_definition
 from lakeloom.core.model_policy import MappingPolicy
 from lakeloom.core.operations import (
     MAX_EVIDENCE,
@@ -207,7 +208,7 @@ def _map_table(
         evidence.append(Evidence(kind="comment", ref=full))
         description = comment
     else:
-        description = UntrustedText(text=f"Concept derived from table {full}.", source=_SOURCE)
+        description = UntrustedText(text=placeholder_definition(full), source=_SOURCE)
     if desc.tags:
         rules.append("R-TAGS")
         evidence += _tag_evidence(desc.tags, full)
