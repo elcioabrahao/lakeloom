@@ -1,6 +1,6 @@
 # 0019. Semantic benchmark (OMOP + NPD)
 
-- Status: accepted (B0 to B5, 2026-12-13); B6 (stretch) would add to it
+- Status: accepted (B0 to B6, 2026-12-13)
 - Date: 2026-12-13
 - Requirements: FR-BEN-01 … FR-BEN-32, NFR-BEN-01 … NFR-BEN-10
 
@@ -772,3 +772,43 @@ The top groups:
 - columns modelled as attributes instead of terms;
 - vocabulary values not used;
 - NPD abbreviations.
+
+## B6: stretch items (2026-12-13)
+
+### LLM judge for definitions (FR-BEN-23): done
+
+- **What:** `lakeloom-bench judge <session>` rates, for every aligned term pair where both
+  sides have a definition, how well the predicted definition conveys the gold one, on a
+  1–5 rubric (`prompts/judge_definitions_v1.md`).
+- **How it runs:**
+  - through OpenRouter's chat API, temperature 0, ten pairs per request, default judge
+    `anthropic/claude-haiku-5.5`;
+  - ratings are cached by (model, rubric version, both texts) in
+    `.bench-data/judge-cache.json`, so a repeat costs nothing and gives the same scores.
+- **Where results go:** `judge.json` and a report section labelled "LLM-judged". They never
+  enter `results.json`, the aggregates or the gate.
+- **First results (US$ 0.002):**
+  - OMOP deterministic L0/L1 mean 1.0 (template definitions);
+  - L2/L3 mean 5.0 (the lake comment is the CDM text);
+  - Haiku agent repetition 1 mean 3.9, where it wrote its own definitions; repetitions
+    2–3 mean 5.0.
+- **Cost figure:** OpenRouter's usage counter lags, so the recorded cost is approximate and
+  floored at zero.
+
+### Synthea scale-up: not done
+
+At the pinned EunomiaDatasets commit, the only Synthea dataset is `Synthea27Nj_5.4.zip`
+(3.3 MB, CDM 5.4). It is smaller than GiBleed. The `synthea-heart-10k` the spec mentions is
+not published there, so a volume test has no dataset to run on. A larger Synthea export
+could be added later as a new manifest entry, with the CDM 5.4 specification.
+
+### Ontop query answering (FR-BEN-22): not done
+
+Answering the NPD queries over Lakeloom's model needs two things:
+
+- R2RML generated from Lakeloom's realizations;
+- the queries' vocabulary rewritten to the model's IRIs through the alignment.
+
+Deterministic runs create no realizations (finding 2), so every query would return
+nothing, and the agent runs realize only some tables. The item becomes meaningful once
+`propose_from_scan` realizes table concepts. It is left for then.

@@ -36,6 +36,8 @@ The benchmark is built in milestones B0 to B6 (spec §12).
 
 - **B5, findings and regression:** root-cause findings, comparisons, committed
   baselines and a CI job.
+- **B6, optional:** an LLM judge for definitions. Ontop query answering and a Synthea
+  scale-up are deferred (ADR 0019).
 
 ## Quick start
 
@@ -229,6 +231,19 @@ uv run --group bench lakeloom-bench run omop --levels L2 --mode agent \
 - `results.json` holds the same numbers for tools. Its schema is
   `docs/schemas/bench-results.schema.json`.
 - `<run>/alignment.json` lists which predicted item matched which gold item.
+
+## LLM judge for definitions (optional)
+
+```sh
+uv run --group bench lakeloom-bench judge latest     # uses the OpenRouter key; cents per session
+```
+
+- **What it rates:** how well each predicted definition conveys the reference one, from
+  1 (wrong or placeholder) to 5 (same meaning), with an LLM (default
+  `anthropic/claude-haiku-5.5`).
+- **Where results go:** a report section labelled "LLM-judged", never the scores or the
+  gate.
+- **Cost:** ratings are cached, so repeating costs nothing.
 
 ## Findings, comparisons and the regression gate
 
