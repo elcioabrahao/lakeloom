@@ -1166,6 +1166,7 @@ snowflake = [
 [package.dev-dependencies]
 bench = [
     { name = "deltalake" },
+    { name = "jsonschema" },
     { name = "lakeloom-bench" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyarrow" },
@@ -1222,6 +1223,7 @@ provides-extras = ["postgres", "databricks", "snowflake", "delta"]
 [package.metadata.requires-dev]
 bench = [
     { name = "deltalake", specifier = ">=1.6.6" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "lakeloom-bench", editable = "benchmarks/semantic" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pyarrow", specifier = ">=26.0.1" },
