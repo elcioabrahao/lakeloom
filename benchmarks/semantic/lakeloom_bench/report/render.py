@@ -72,7 +72,33 @@ def _run_title(run: RunResult) -> str:
     return f"{run.dataset} {run.level} {run.mode} #{run.repetition}"
 
 
-def render_report(results: ResultsFile, metadata: dict[str, Any]) -> str:
+def _judge_lines(judge: dict[str, Any]) -> list[str]:
+    lines = [
+        "",
+        "## Definitions, LLM-judged (optional, FR-BEN-23)",
+        "",
+        f"Judge `{judge.get('judge_model')}`, rubric {judge.get('rubric_version')}: "
+        "how well each predicted definition conveys the gold one, 1 (wrong or placeholder) "
+        "to 5 (same meaning). LLM-judged: not part of the scores or the regression gate.",
+        "",
+        "| Run | Pairs | Mean | 1 | 2 | 3 | 4 | 5 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for name, run in sorted((judge.get("runs") or {}).items()):
+        dist = run.get("distribution") or {}
+        lines.append(
+            f"| {name} | {run.get('pairs')} | {_f(run.get('mean_score'))} | "
+            + " | ".join(str(dist.get(str(k), 0)) for k in range(1, 6))
+            + " |"
+        )
+    if judge.get("stopped"):
+        lines += ["", f"Stopped early: {judge['stopped']}."]
+    return lines
+
+
+def render_report(
+    results: ResultsFile, metadata: dict[str, Any], judge: dict[str, Any] | None = None
+) -> str:
     out: list[str] = [
         f"# Lakeloom semantic benchmark: session `{results.session}`",
         "",
@@ -192,6 +218,8 @@ def render_report(results: ResultsFile, metadata: dict[str, Any]) -> str:
                     f"| {a.dataset} | {a.level} | {a.mode} | {a.track} | {a.metric} | "
                     f"{a.n} | {a.mean:.3f} | {a.std:.3f} |"
                 )
+    if judge:
+        out += _judge_lines(judge)
     out += [
         "",
         "## Findings",

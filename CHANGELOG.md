@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `baseline promote` / `baseline check`: a deterministic strict-F1 gate with a
     tolerance of 0.02. Baselines are committed for OMOP and NPD.
   - The `Semantic benchmark` workflow: manual, or nightly with `BENCH_NIGHTLY`.
+- Semantic benchmark, milestone B6 (ADR 0019): `lakeloom-bench judge`, an optional LLM
+  judge that rates predicted definitions against the reference (1-5, cached, labelled
+  "LLM-judged", never gating). Ontop query answering and a Synthea scale-up are deferred.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key

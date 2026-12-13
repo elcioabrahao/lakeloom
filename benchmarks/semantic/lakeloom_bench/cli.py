@@ -41,11 +41,12 @@ from lakeloom_bench.report.findings import (
 )
 from lakeloom_bench.report.render import render_report
 from lakeloom_bench.report.results import ResultsFile, dump_results
-from lakeloom_bench.runner.agent import AgentConfig
+from lakeloom_bench.runner.agent import AgentConfig, openrouter_usage
 from lakeloom_bench.runner.cleanup import delete_model, list_bench_models
 from lakeloom_bench.runner.mcp_client import LakeloomClient, TokenSource
 from lakeloom_bench.runner.session import PlannedRun, SurfaceError, run_session
-from lakeloom_bench.score.scorer import score_session
+from lakeloom_bench.score.judge import JudgeConfig, judge_session
+from lakeloom_bench.score.scorer import load_gold, score_session
 
 app = typer.Typer(
     help=(
@@ -305,8 +306,10 @@ def _do_score(settings: BenchSettings, folder: Path) -> ResultsFile:
 
 def _do_report(folder: Path, results: ResultsFile) -> Path:
     metadata = json.loads((folder / "session.json").read_text(encoding="utf-8"))["metadata"]
+    judged = folder / "judge.json"
+    judge = json.loads(judged.read_text(encoding="utf-8")) if judged.exists() else None
     target = folder / "report.md"
-    target.write_text(render_report(results, metadata), encoding="utf-8")
+    target.write_text(render_report(results, metadata, judge), encoding="utf-8")
     return target
 
 
@@ -642,6 +645,53 @@ def baseline_check(
         _print_deltas(regressions, only_changes=False)
         raise typer.Exit(1)
     typer.echo(f"baseline check passed ({len(deltas)} scores compared, tolerance {tolerance})")
+
+
+@app.command()
+def judge(
+    session: Annotated[str, typer.Argument(help="Session id, or 'latest'.")],
+    model: Annotated[
+        str, typer.Option("--model", help="Judge model on OpenRouter.")
+    ] = "anthropic/claude-haiku-5.5",
+    max_pairs: Annotated[int, typer.Option("--max-pairs", min=1, help="Per run.")] = 200,
+    max_cost: Annotated[float, typer.Option("--max-cost", help="USD for the session.")] = 0.25,
+    data_dir: DataDir = None,
+) -> None:
+    """Rate predicted definitions against the gold's with an LLM (optional, FR-BEN-23).
+
+    For each aligned term pair where both have a definition, the judge model rates the
+    match from 1 (wrong or placeholder) to 5 (same meaning). Results go to judge.json and a
+    report section labelled "LLM-judged"; they never enter results.json or the regression
+    gate. Ratings are cached, so repeating costs nothing. Uses the OpenRouter key.
+    """
+    settings = _settings(data_dir)
+    folder, _ = _results(settings, session)
+    agent = AgentSettings().config()
+    try:
+        key = agent.key()
+    except RuntimeError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from None
+    data = settings.resolved_data_dir()
+    result = asyncio.run(
+        judge_session(
+            folder,
+            lambda dataset: load_gold(data, dataset),
+            JudgeConfig(model=model, key=key, max_pairs=max_pairs, max_cost_usd=max_cost),
+            data / "judge-cache.json",
+            usage=lambda: openrouter_usage(key),
+        )
+    )
+    for name, run in result["runs"].items():
+        typer.echo(f"{name}: {run['pairs']} pairs, mean {run['mean_score']} {run['counts']}")
+    typer.echo(
+        f"cost about {result['cost_usd_approx']} USD; "
+        f"report: {_do_report(folder, _load_results(folder))}"
+    )
+
+
+def _load_results(folder: Path) -> ResultsFile:
+    return ResultsFile.model_validate_json((folder / "results.json").read_text(encoding="utf-8"))
 
 
 def main() -> None:
