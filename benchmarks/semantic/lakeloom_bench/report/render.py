@@ -157,6 +157,23 @@ def render_report(results: ResultsFile, metadata: dict[str, Any]) -> str:
             + ", ".join(f"{k} {v}" for k, v in calls.items())
             + ")"
         )
+        agent = ops.get("agent")
+        if agent:
+            out.append(
+                f"- agent `{agent.get('model')}` via {agent.get('endpoint')}: "
+                f"{agent.get('status')} after {agent.get('rounds')} rounds, "
+                f"{agent.get('turns')} turns, "
+                f"{_f(agent.get('seconds'))} s, tokens in {_f(agent.get('input_tokens'))} "
+                f"(cached {_f(agent.get('cache_read_tokens'))}) / out "
+                f"{_f(agent.get('output_tokens'))}, cost {_f(agent.get('cost_usd'))} USD; "
+                "transcript leakage check: "
+                + ("pass" if agent.get("transcript_leakage_ok") else "FAIL")
+            )
+            calls_by_agent = agent.get("tool_calls") or {}
+            out.append(
+                "- agent tool calls: "
+                + (", ".join(f"{k} {v}" for k, v in calls_by_agent.items()) or "none")
+            )
         errors = ops.get("errors_by_code") or {}
         out.append(
             "- errors by code: " + (", ".join(f"{k} {v}" for k, v in errors.items()) or "none")

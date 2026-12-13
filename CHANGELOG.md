@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     views resolved by sqlglot and the unresolvable mappings listed.
   - New metric: query-vocabulary coverage (FR-BEN-21).
   - The runner proposes large catalogs in foreign-key-ordered batches.
+- Semantic benchmark, milestone B4 (ADR 0019): agent mode.
+  - An `AgentDriver` on the Claude Agent SDK, for any Anthropic-compatible endpoint
+    (OpenRouter by default, LM Studio, Anthropic).
+  - A token-renewing loopback proxy to Lakeloom's MCP; the dev reviewer approves
+    submissions while the agent works.
+  - Cost and time budgets, a versioned system prompt and the `agent` profile (OMOP L2,
+    3 repetitions).
+  - A transcript leakage check, and agent figures (turns, tokens, cost, tool calls) in
+    the report.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key

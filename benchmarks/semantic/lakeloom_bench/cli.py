@@ -23,9 +23,10 @@ from lakeloom_bench.gold.model import dump_gold
 from lakeloom_bench.load.levels import Level, parse_levels
 from lakeloom_bench.load.register import om_bot_token, register_catalog
 from lakeloom_bench.load.runner import LeakageError, load_level
-from lakeloom_bench.profiles import Mode, load_profile
+from lakeloom_bench.profiles import AgentSettings, Mode, load_profile
 from lakeloom_bench.report.render import render_report
 from lakeloom_bench.report.results import ResultsFile, dump_results
+from lakeloom_bench.runner.agent import AgentConfig
 from lakeloom_bench.runner.cleanup import delete_model, list_bench_models
 from lakeloom_bench.runner.mcp_client import LakeloomClient, TokenSource
 from lakeloom_bench.runner.session import PlannedRun, SurfaceError, run_session
@@ -255,7 +256,12 @@ def _session_dir(settings: BenchSettings, session: str) -> Path:
     return folder
 
 
-def _do_run(settings: BenchSettings, planned: list[PlannedRun], profile: str | None) -> Path:
+def _do_run(
+    settings: BenchSettings,
+    planned: list[PlannedRun],
+    profile: str | None,
+    agent: AgentConfig | None = None,
+) -> Path:
     try:
         return asyncio.run(
             run_session(
@@ -266,6 +272,8 @@ def _do_run(settings: BenchSettings, planned: list[PlannedRun], profile: str | N
                 token_url=settings.token_url,
                 om_url=settings.om_url,
                 profile=profile,
+                data_dir=settings.resolved_data_dir(),
+                agent=agent,
                 progress=typer.echo,
             )
         )
@@ -292,9 +300,34 @@ def run(
     dataset: Annotated[str, typer.Argument(help="Dataset to run on: 'omop'.")],
     levels: Annotated[str, typer.Option("--levels", help="Comma list of levels.")] = "L2",
     mode: Annotated[
-        str, typer.Option("--mode", help="'deterministic' (Lakeloom's rules, no LLM).")
+        str,
+        typer.Option(
+            "--mode",
+            help="'deterministic' (Lakeloom's rules, no LLM) or 'agent' (an LLM agent drives "
+            "Lakeloom over MCP).",
+        ),
     ] = "deterministic",
     repetitions: Annotated[int, typer.Option("--repetitions", min=1)] = 1,
+    agent_model: Annotated[
+        str | None,
+        typer.Option("--agent-model", help="Model id, e.g. anthropic/claude-haiku-5.5."),
+    ] = None,
+    agent_base_url: Annotated[
+        str | None,
+        typer.Option(
+            "--agent-base-url",
+            help="Anthropic-compatible endpoint: https://openrouter.ai/api (default), "
+            "http://localhost:1234 (LM Studio), or 'anthropic' for Anthropic's API.",
+        ),
+    ] = None,
+    agent_key_file: Annotated[
+        Path | None, typer.Option("--agent-key-file", help="File holding the API key.")
+    ] = None,
+    max_turns: Annotated[int | None, typer.Option("--max-turns", min=1)] = None,
+    timeout_minutes: Annotated[float | None, typer.Option("--timeout-minutes")] = None,
+    max_cost: Annotated[
+        float | None, typer.Option("--max-cost", help="USD per repetition.")
+    ] = None,
     data_dir: DataDir = None,
 ) -> None:
     """Run Lakeloom over loaded catalogs and keep everything it produces.
@@ -318,7 +351,25 @@ def run(
         for level in wanted
         for rep in range(1, repetitions + 1)
     ]
-    folder = _do_run(settings, planned, None)
+    agent: AgentConfig | None = None
+    if chosen == "agent":
+        updates: dict[str, object] = {
+            k: v
+            for k, v in {
+                "model": agent_model,
+                "key_file": str(agent_key_file) if agent_key_file else None,
+                "max_turns": max_turns,
+                "timeout_minutes": timeout_minutes,
+                "max_cost_usd": max_cost,
+            }.items()
+            if v is not None
+        }
+        if agent_base_url == "anthropic":
+            updates.update(base_url=None, key_env="ANTHROPIC_API_KEY", key_file=None)
+        elif agent_base_url is not None:
+            updates["base_url"] = agent_base_url
+        agent = AgentSettings().model_copy(update=updates).config()
+    folder = _do_run(settings, planned, None, agent)
     typer.echo(f"session {folder.name}: {folder}")
 
 
@@ -357,13 +408,17 @@ def report(
 
 @app.command(name="all")
 def all_(
-    profile: Annotated[str, typer.Option("--profile", help="'quick' or 'full'.")] = "quick",
+    profile: Annotated[
+        str, typer.Option("--profile", help="'quick', 'agent' or 'full'.")
+    ] = "quick",
     data_dir: DataDir = None,
 ) -> None:
     """Do everything a profile asks: fetch, gold, load, run, score and report.
 
     `quick` is OMOP at L0 and L2 in deterministic mode (under 20 minutes on a laptop after
-    the first download). Needs the bench stack running; see benchmarks/semantic/README.md.
+    the first download). `agent` is OMOP L2 in agent mode, three repetitions (needs an
+    OpenRouter key). `full` is both datasets, all levels, both modes. Needs the bench stack
+    running; see benchmarks/semantic/README.md.
     """
     settings = _settings(data_dir)
     try:
@@ -381,13 +436,11 @@ def all_(
         gold(dataset, data_dir)
         load(dataset, levels, True, data_dir)
         for mode in plan.modes:
-            if mode == "agent":
-                typer.echo("skipping agent mode: arrives with milestone B4")
-                continue
             for level in spec.levels:
                 for rep in range(1, plan.repetitions.get(mode, 1) + 1):
                     planned.append(PlannedRun(dataset, Level(level), mode, rep))
-    folder = _do_run(settings, planned, plan.name)
+    agent = plan.agent.config() if "agent" in plan.modes else None
+    folder = _do_run(settings, planned, plan.name, agent)
     results = _do_score(settings, folder)
     path = _do_report(folder, results)
     minutes = (time.monotonic() - started) / 60

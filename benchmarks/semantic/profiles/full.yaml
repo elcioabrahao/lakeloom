@@ -1,5 +1,5 @@
-# Full profile: both datasets, all levels, both modes (spec §9). NPD joins with B3 and the
-# agent mode with B4; until then `all` skips what is not available and says so.
+# Full profile: both datasets, all levels, both modes (spec §9). Agent settings default to
+# anthropic/claude-haiku-5.5 through OpenRouter (see profiles.py); override them here.
 name: full
 description: OMOP and NPD at L0-L3, deterministic and agent modes
 datasets:

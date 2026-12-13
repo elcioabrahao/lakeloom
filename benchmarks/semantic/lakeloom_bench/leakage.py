@@ -15,13 +15,25 @@ so they are not checked. Data values are allowed (spec FR-BEN-07: OMOP vocabular
 are data).
 """
 
+import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Any
 
 from lakeloom_bench.gold.model import GoldFile
 from lakeloom_bench.load.levels import LakeTable, Level
 
-__all__ = ["Allowed", "Violation", "check_leakage", "free_text", "gold_labels"]
+__all__ = [
+    "Allowed",
+    "Violation",
+    "check_agent_prompts",
+    "check_leakage",
+    "check_transcript",
+    "free_text",
+    "gold_fingerprints",
+    "gold_labels",
+]
 
 
 @dataclass(frozen=True)
@@ -85,3 +97,89 @@ def check_leakage(
                         Violation(table.name, where, f"contains gold label {label!r} at {level}")
                     )
     return violations
+
+
+# --- Agent prompts and transcripts (FR-BEN-07, B4) -----------------------------------------
+
+_SPACE = re.compile(r"\s+")
+
+
+def _norm(text: str) -> str:
+    return _SPACE.sub(" ", text).strip().casefold()
+
+
+def gold_fingerprints(gold: GoldFile, *, min_definition: int = 40) -> dict[str, set[str]]:
+    """What counts as gold content in free text.
+
+    - ``definitions``: the first 80 characters of every gold definition of at least
+      ``min_definition`` characters (normalised);
+    - ``labels``: every gold label of two or more words (normalised).
+
+    Single-word labels ("person", "concept", "domain") are ordinary words that any task
+    text may use, so they are not fingerprints.
+    """
+    definitions: set[str] = set()
+    labels: set[str] = set()
+    for track in gold.tracks.values():
+        for term in track.terms:
+            if term.definition and len(term.definition) >= min_definition:
+                definitions.add(_norm(term.definition)[:80])
+            for label in (term.pref_label, *term.alt_labels):
+                if len(label.split()) >= 2:
+                    labels.add(_norm(label))
+    return {"definitions": definitions, "labels": labels}
+
+
+def check_agent_prompts(texts: dict[str, str], gold: GoldFile) -> list[Violation]:
+    """The runner-authored texts (system and task prompts) must hold no gold content."""
+    marks = gold_fingerprints(gold)
+    violations: list[Violation] = []
+    for where, text in texts.items():
+        body = _norm(text)
+        for kind, items in marks.items():
+            for item in sorted(items):
+                if (kind == "labels" and re.search(rf"\b{re.escape(item)}\b", body)) or (
+                    kind == "definitions" and item in body
+                ):
+                    violations.append(
+                        Violation("agent", where, f"contains gold {kind[:-1]} {item[:60]!r}")
+                    )
+    return violations
+
+
+def check_transcript(
+    lines: list[dict[str, Any]], gold: GoldFile, lake_texts: frozenset[str]
+) -> dict[str, Any]:
+    """Gold definitions in an agent transcript, by origin.
+
+    - ``prompt``: in a runner-authored line (system or task prompt): leakage.
+    - ``tool_result``: in what Lakeloom returned. It is allowed only when the same text is
+      documented lake metadata of the level (``lake_texts``, empty at L0-L1); otherwise
+      it is leakage through the stack.
+    - ``model``: in the model's own words, without having come from a tool. That is the
+      model's prior knowledge (OMOP is public), not leakage; it is counted for the report.
+    """
+    marks = gold_fingerprints(gold)["definitions"]
+    lake = {_norm(t)[:80] for t in lake_texts}
+    found: dict[str, set[str]] = {"prompt": set(), "tool_result": set(), "model": set()}
+    seen_in_tools: set[str] = set()
+    for line in lines:
+        kind = str(line.get("_type", ""))
+        body = _norm(json.dumps(line, ensure_ascii=False))
+        hits = {m for m in marks if m in body}
+        if not hits:
+            continue
+        if kind in ("SystemPrompt", "TaskPrompt"):
+            found["prompt"] |= hits
+        elif kind == "UserMessage":  # tool results come back as user messages
+            found["tool_result"] |= hits
+            seen_in_tools |= hits
+        elif kind == "AssistantMessage":
+            found["model"] |= hits - seen_in_tools
+    leaked = found["prompt"] | (found["tool_result"] - lake)
+    return {
+        "leaks": sorted(leaked),
+        "definitions_from_lake": len(found["tool_result"] & lake),
+        "definitions_from_model_knowledge": len(found["model"]),
+        "ok": not leaked,
+    }

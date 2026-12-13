@@ -91,8 +91,39 @@ def _operational(run: dict[str, Any]) -> dict[str, Any]:
         "rejections": sum(1 for r in reviews if r.get("decision") == "reject"),
         "review_outcomes": dict(sorted(Counter(r.get("outcome") for r in reviews).items())),
         "peak_memory_mib": max(memory.values()) if memory else None,
-        "agent_tokens": None,
-        "agent_cost_usd": None,
+        "agent": _agent_figures(run.get("agent") or {}),
+    }
+
+
+def _agent_figures(agent: dict[str, Any]) -> dict[str, Any] | None:
+    """Agent-mode figures (spec §7): model, outcome, turns, tokens and cost."""
+    if not agent:
+        return None
+    outcome: dict[str, Any] = agent.get("outcome") or {}
+    usage: dict[str, Any] = outcome.get("usage") or {}
+    config: dict[str, Any] = agent.get("config") or {}
+    leakage: dict[str, Any] = agent.get("transcript_leakage") or {}
+    billed = outcome.get("billed_cost_usd")
+    return {
+        "model": config.get("model"),
+        "endpoint": config.get("base_url") or "anthropic",
+        "status": outcome.get("status"),
+        "turns": outcome.get("turns"),
+        "seconds": outcome.get("seconds"),
+        "rounds": outcome.get("rounds"),
+        # Prompt caching splits input tokens; the total is what the model read.
+        "input_tokens": sum(
+            int(usage.get(k) or 0)
+            for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        )
+        if usage
+        else None,
+        "cache_read_tokens": usage.get("cache_read_input_tokens"),
+        "output_tokens": usage.get("output_tokens"),
+        "cost_usd": billed if billed is not None else outcome.get("sdk_cost_usd"),
+        "tool_calls": dict(sorted((agent.get("tool_calls") or {}).items())),
+        "transcript_leakage_ok": leakage.get("ok"),
+        "definitions_from_model_knowledge": leakage.get("definitions_from_model_knowledge"),
     }
 
 

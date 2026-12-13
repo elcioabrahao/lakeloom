@@ -1,6 +1,6 @@
 # 0019. Semantic benchmark (OMOP + NPD)
 
-- Status: accepted (B0 to B3, 2026-12-13); later milestones add to it
+- Status: accepted (B0 to B4, 2026-12-13); later milestones add to it
 - Date: 2026-12-13
 - Requirements: FR-BEN-01 … FR-BEN-32, NFR-BEN-01 … NFR-BEN-10
 
@@ -539,3 +539,123 @@ column prefixes and table names, not from the ontology, and is used by the score
   lifts the relaxed scores.
 - **Runtime:** the run takes about 2 minutes, mostly release (51 s), approval (35 s) and
   exports (24 s).
+
+## B4: agent mode (2026-12-13)
+
+### Model and endpoint (deviation, owner decision)
+
+The spec names the Claude Agent SDK, with the key in `ANTHROPIC_API_KEY`. The owner asked
+for a cheap or free model instead. The SDK runs the Claude Code CLI, which speaks the
+Anthropic Messages API to whatever `ANTHROPIC_BASE_URL` points at, so the driver is the
+SDK as specified and only the endpoint changes:
+
+- **OpenRouter** (default, owner's account): `https://openrouter.ai/api`. Its Anthropic
+  endpoint with tool use was verified for `anthropic/claude-haiku-5.5` and
+  `qwen/qwen3.7-flash`. Free models there (`google/gemma-4-31b-it:free`) were refused with
+  upstream rate limits, so they are not used for repetitions.
+- **LM Studio** on this machine (`http://localhost:1234`, free): Anthropic endpoint with
+  tool use verified for `gemma-4-e4b-it`.
+- **Anthropic:** `--agent-base-url anthropic`.
+
+The key comes from `$OPENROUTER_API_KEY` or `~/.config/lakeloom-bench/openrouter.key` and
+is passed only to the CLI's environment. It is never in run metadata, transcripts or
+reports (unit-tested).
+
+### Driver and isolation (FR-BEN-14)
+
+- **Protocol:** `AgentDriver`, implemented by `ClaudeAgentDriver` on `claude-agent-sdk`
+  (MIT; the wheel bundles the Claude Code CLI, under Anthropic's terms).
+- **Isolation:**
+  - **Tools:** no built-in tools (`tools=[]`); only `mcp__lakeloom` is allowed, and
+    `permission_mode="dontAsk"` denies everything else. In the qwen run the model tried
+    `bash` and `read`, and both were refused.
+  - **Configuration:** no user or project settings (`setting_sources=[]`). `HOME` and
+    `CLAUDE_CONFIG_DIR` point inside the run folder, so the operator's own Claude Code
+    memories and CLAUDE.md never reach the model.
+- **Principal:** the agent connects as `lakeloom-admin-agent` (read, propose, admin; it
+  creates the model as the bootstrap prompt asks). It never has review or publish; its
+  attempts to `create_release` are refused.
+- **Token renewal:** dev tokens live 5 minutes, and the MCP header the CLI sends is fixed.
+  So the agent talks to a loopback proxy (`runner/token_proxy.py`) that adds a renewed
+  token to each request and streams responses through. The token never reaches the CLI.
+- **System prompt:** `prompts/agent_system_v1.md`, fixed and versioned. It holds the role,
+  the autonomy rule (nobody is there to agree; a separate reviewer approves) and one
+  neutral domain sentence.
+- **Task:** Lakeloom's own `bootstrap_data_product` (source, model, every table of the
+  level's catalog), then its `build_ontology`.
+
+### Review rounds (deviation)
+
+- **Problem:** in the first acceptance run, all three Haiku repetitions ended right after
+  submitting their bootstrap proposals ("a human reviewer must approve them"). They did
+  not wait, although the system prompt asked them to check again. Agent mode then measured
+  bootstrap only.
+- **Fix:** when an agent run ends, the reviewer reviews what is pending. If it approved
+  something, the runner **resumes the same session** with the reviewer's fixed message
+  (`prompts/agent_continue_v1.md`), as a person would. This repeats up to `max_rounds`
+  (default 3) times, within the same time and cost budgets. The message says nothing
+  about the data.
+
+### Budgets and figures
+
+- **Enforced by the bench, per repetition:** `max_cost_usd` (default 0.75, checked against
+  the OpenRouter key's usage every review interval) and `timeout_minutes` (default 30).
+  Hitting either stops the agent cleanly, and the run is scored on what was built.
+- **`max_turns`** is passed to the CLI, but it counts conversation turns, not tool calls,
+  and did not bind.
+- **Recorded:** rounds, assistant turns, seconds, tool calls, tokens and billed cost.
+  Prompt caching splits input tokens into new, cache-write and cache-read; the report
+  shows their sum and the cached part.
+
+### Transcript leakage (FR-BEN-07)
+
+- **Before the agent starts:** the runner-authored prompts must contain no gold
+  definition (≥ 40 characters) and no multi-word gold label. Single words such as
+  "person" are ordinary task words and are not checked.
+- **After the run,** gold definitions found in the transcript are classified:
+  - **in a prompt:** leak;
+  - **in a tool result:** allowed only when it is documented lake metadata of the level;
+    otherwise a leak through the stack;
+  - **in the model's own words first:** prior knowledge (OMOP is public), counted but not
+    a leak.
+
+  A leak fails the run.
+
+### Acceptance run (OMOP L2, `anthropic/claude-haiku-5.5`, 3 repetitions, before review rounds)
+
+| Rep | Agent | Cost (USD) | S1 terms | S5 classes | S5 object props | S5 datatype props | Leakage |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | completed, 125 s | 0.30 | 0.208 | 1.000 | 0.429 | 0.745 | pass |
+| 2 | completed, 181 s | 0.53 | 0.208 | 1.000 | 0.284 | 0.745 | pass |
+| 3 | completed, 153 s | 0.39 | 0.208 | 1.000 | 0.877 | 0.745 | pass |
+
+- **Totals:** 8.6 minutes and US$ 1.22.
+- **Variance:** object properties have mean 0.530 and std 0.309; every other stage metric
+  has std 0.
+- **Why it varies:** the agent splits the scan (finding 6), and relations across the
+  pieces are refused. Only repetition 3 kept them all.
+- **Leakage:** in each repetition, 148 gold definitions reached the transcript, all from L2
+  lake comments (allowed); none came from the prompts or the model's prior knowledge.
+
+### Review rounds, validation (`qwen/qwen3.7-flash`, 1 repetition)
+
+- **Run:** 3 rounds, 166 turns, 9 minutes and US$ 0.20; 24 proposals reviewed.
+- **Beyond bootstrap:** the agent went past bootstrap. It made 8 realizations, so the SHACL
+  data check ran for the first time (80 instances, 100 % conform), and 14 hierarchy
+  proposals.
+- **No taxonomy:** none of the hierarchy proposals applied (finding 5).
+
+### Findings (added)
+
+5. **Name collisions surface only at approval, with a misleading code.** An agent's
+   `propose_add_hierarchy` creates broader terms with spaced names ("Payer Plan Period",
+   "Provider") that collide with existing concepts (`PayerPlanPeriod`). The proposal is
+   accepted. Approval then fails in OpenMetadata (`A term with the name … already
+   exists`), and Lakeloom reports this as `upstream_unavailable`. Duplicate detection does
+   not normalise names, and the error code points at the wrong cause.
+6. **A whole-catalog scan is too large for an agent.** The `scan_lake_source` result for
+   35 OMOP tables with profiles exceeds what the Claude Code CLI returns inline. The CLI
+   saves it to a file the agent cannot read, so the agent loses the `scan_id` and
+   re-scans in pieces. `propose_from_scan` on a piece then refuses relations to concepts
+   of other pieces (finding 1 again). A compact scan result (summary plus `scan_id`,
+   records on request) would avoid this.
