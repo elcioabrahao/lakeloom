@@ -1,11 +1,13 @@
 """``lakeloom-bench``: the semantic benchmark's command line (FR-BEN-28).
 
-B0 provides ``fetch``; B1 adds ``load`` and ``gold``. The other subcommands arrive with
-later milestones.
+B0 provides ``fetch``; B1 ``load`` and ``gold``; B2 ``run``, ``score``, ``report``, ``all`` and
+``clean``. ``findings``, ``compare`` and ``baseline`` arrive with B5.
 """
 
+import asyncio
 import dataclasses
 import json
+import time
 from pathlib import Path
 from typing import Annotated
 
@@ -18,9 +20,16 @@ from lakeloom_bench.datasets.manifest import load_manifest
 from lakeloom_bench.fetch import FetchError, FetchResult, fetch_dataset
 from lakeloom_bench.gold import gold_path
 from lakeloom_bench.gold.model import dump_gold
-from lakeloom_bench.load.levels import parse_levels
+from lakeloom_bench.load.levels import Level, parse_levels
 from lakeloom_bench.load.register import om_bot_token, register_catalog
 from lakeloom_bench.load.runner import LeakageError, load_level
+from lakeloom_bench.profiles import Mode, load_profile
+from lakeloom_bench.report.render import render_report
+from lakeloom_bench.report.results import ResultsFile, dump_results
+from lakeloom_bench.runner.cleanup import delete_model, list_bench_models
+from lakeloom_bench.runner.mcp_client import LakeloomClient, TokenSource
+from lakeloom_bench.runner.session import PlannedRun, SurfaceError, run_session
+from lakeloom_bench.score.scorer import score_session
 
 app = typer.Typer(
     help=(
@@ -214,6 +223,181 @@ def load(
         encoding="utf-8",
     )
     typer.echo(f"load report: {target}")
+
+
+def _session_dir(settings: BenchSettings, session: str) -> Path:
+    folder = settings.runs_dir / session
+    if session == "latest":
+        found = sorted(p for p in settings.runs_dir.glob("*") if (p / "session.json").exists())
+        if not found:
+            raise typer.BadParameter(f"no sessions in {settings.runs_dir}")
+        folder = found[-1]
+    if not (folder / "session.json").exists():
+        raise typer.BadParameter(f"no session {session!r} in {settings.runs_dir}")
+    return folder
+
+
+def _do_run(settings: BenchSettings, planned: list[PlannedRun], profile: str | None) -> Path:
+    try:
+        return asyncio.run(
+            run_session(
+                planned,
+                runs_dir=settings.runs_dir,
+                repo=find_repo_root(),
+                lakeloom_url=settings.lakeloom_url,
+                token_url=settings.token_url,
+                om_url=settings.om_url,
+                profile=profile,
+                progress=typer.echo,
+            )
+        )
+    except (SurfaceError, RuntimeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(1) from None
+
+
+def _do_score(settings: BenchSettings, folder: Path) -> ResultsFile:
+    results = score_session(folder, settings.resolved_data_dir())
+    dump_results(results, folder / "results.json")
+    return results
+
+
+def _do_report(folder: Path, results: ResultsFile) -> Path:
+    metadata = json.loads((folder / "session.json").read_text(encoding="utf-8"))["metadata"]
+    target = folder / "report.md"
+    target.write_text(render_report(results, metadata), encoding="utf-8")
+    return target
+
+
+@app.command()
+def run(
+    dataset: Annotated[str, typer.Argument(help="Dataset to run on: 'omop'.")],
+    levels: Annotated[str, typer.Option("--levels", help="Comma list of levels.")] = "L2",
+    mode: Annotated[
+        str, typer.Option("--mode", help="'deterministic' (Lakeloom's rules, no LLM).")
+    ] = "deterministic",
+    repetitions: Annotated[int, typer.Option("--repetitions", min=1)] = 1,
+    data_dir: DataDir = None,
+) -> None:
+    """Run Lakeloom over loaded catalogs and keep everything it produces.
+
+    For each level, the run deletes the model bench_<dataset>_<level> left by earlier runs,
+    builds it again from a scan of the level's catalog, approves the proposals as the dev
+    reviewer, releases it and exports every deliverable into a new session folder under
+    .bench-data/runs/. Needs the bench stack and `load` first. Prints the session id for
+    `score` and `report`.
+    """
+    settings = _settings(data_dir)
+    try:
+        wanted = parse_levels(levels)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    if mode not in ("deterministic", "agent"):
+        raise typer.BadParameter("mode must be 'deterministic' or 'agent'")
+    chosen: Mode = "deterministic" if mode == "deterministic" else "agent"
+    planned = [
+        PlannedRun(dataset, level, chosen, rep)
+        for level in wanted
+        for rep in range(1, repetitions + 1)
+    ]
+    folder = _do_run(settings, planned, None)
+    typer.echo(f"session {folder.name}: {folder}")
+
+
+@app.command()
+def score(
+    session: Annotated[str, typer.Argument(help="Session id, or 'latest'.")],
+    data_dir: DataDir = None,
+) -> None:
+    """Score a session's stored exports against the gold (results.json).
+
+    Reads only stored files: scoring twice gives identical results, and old sessions can be
+    re-scored without Lakeloom (the spec's `replay` mode).
+    """
+    settings = _settings(data_dir)
+    folder = _session_dir(settings, session)
+    results = _do_score(settings, folder)
+    typer.echo(f"scored {len(results.runs)} runs: {folder / 'results.json'}")
+
+
+@app.command()
+def report(
+    session: Annotated[str, typer.Argument(help="Session id, or 'latest'.")],
+    data_dir: DataDir = None,
+) -> None:
+    """Render report.md from a scored session (runs `score` first if needed)."""
+    settings = _settings(data_dir)
+    folder = _session_dir(settings, session)
+    path = folder / "results.json"
+    results = (
+        ResultsFile.model_validate_json(path.read_text(encoding="utf-8"))
+        if path.exists()
+        else _do_score(settings, folder)
+    )
+    typer.echo(f"report: {_do_report(folder, results)}")
+
+
+@app.command(name="all")
+def all_(
+    profile: Annotated[str, typer.Option("--profile", help="'quick' or 'full'.")] = "quick",
+    data_dir: DataDir = None,
+) -> None:
+    """Do everything a profile asks: fetch, gold, load, run, score and report.
+
+    `quick` is OMOP at L0 and L2 in deterministic mode (under 20 minutes on a laptop after
+    the first download). Needs the bench stack running; see benchmarks/semantic/README.md.
+    """
+    settings = _settings(data_dir)
+    try:
+        plan = load_profile(profile)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    started = time.monotonic()
+    planned: list[PlannedRun] = []
+    for dataset, spec in plan.datasets.items():
+        if dataset not in DATASETS:
+            typer.echo(f"skipping {dataset}: no loader yet")
+            continue
+        levels = ",".join(level.value for level in spec.levels)
+        fetch(dataset, data_dir)
+        gold(dataset, data_dir)
+        load(dataset, levels, True, data_dir)
+        for mode in plan.modes:
+            if mode == "agent":
+                typer.echo("skipping agent mode: arrives with milestone B4")
+                continue
+            for level in spec.levels:
+                for rep in range(1, plan.repetitions.get(mode, 1) + 1):
+                    planned.append(PlannedRun(dataset, Level(level), mode, rep))
+    folder = _do_run(settings, planned, plan.name)
+    results = _do_score(settings, folder)
+    path = _do_report(folder, results)
+    minutes = (time.monotonic() - started) / 60
+    typer.echo(f"session {folder.name} done in {minutes:.1f} min; report: {path}")
+
+
+@app.command()
+def clean(
+    yes: Annotated[bool, typer.Option("--yes", help="Do not ask for confirmation.")] = False,
+    data_dir: DataDir = None,
+) -> None:
+    """Delete every bench model (bench_*) from Lakeloom and OpenMetadata.
+
+    Fixture models and contract-test state are never touched. The lake, gold and session
+    folders under .bench-data/ stay; delete that folder to remove them.
+    """
+    settings = _settings(data_dir)
+    client = LakeloomClient(settings.lakeloom_url, TokenSource(settings.token_url))
+    models = list_bench_models(settings.om_url, client.tokens.get("om_admin"))
+    if not models:
+        typer.echo("no bench models")
+        return
+    typer.echo("bench models: " + ", ".join(models))
+    if not yes and not typer.confirm("delete them?"):
+        raise typer.Exit(1)
+    for slug in models:
+        counts = asyncio.run(delete_model(client, settings.om_url, slug))
+        typer.echo(f"deleted {slug}: {counts}")
 
 
 def main() -> None:

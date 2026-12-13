@@ -24,9 +24,23 @@ The benchmark is built in milestones B0 to B6 (spec §12).
 - **B0, Foundations:** pins and downloads the datasets and prepares the dev stack.
 - **B1, OMOP load and gold:** writes OMOP into the lake at the four metadata levels,
   registers it, and builds its gold.
+- **B2, deterministic run and scoring:** runs Lakeloom's own rules over the loaded
+  catalogs, then scores and reports the result.
 
-`run`, `score`, `report`, `findings`, `compare` and `baseline` come with B2 to B5. NPD
-loading comes with B3.
+NPD comes with B3, agent mode with B4, and `findings`, `compare` and `baseline` with B5.
+
+## Quick start
+
+With the bench stack running (see below):
+
+```sh
+uv sync --group bench
+uv run --group bench lakeloom-bench all --profile quick
+```
+
+That fetches, builds the gold, loads OMOP at L0 and L2, runs Lakeloom in deterministic
+mode, scores it and writes the report. It takes about a minute after the first download;
+the budget is 20 minutes. The report is `.bench-data/runs/<session>/report.md`.
 
 ## Set up
 
@@ -122,11 +136,49 @@ The levels:
 The file validates against `docs/schemas/bench-gold.schema.json`, and two builds are
 byte-identical.
 
+## Run, score and report
+
+```sh
+uv run --group bench lakeloom-bench run omop --levels L0,L2     # prints a session id
+uv run --group bench lakeloom-bench score latest                # or the session id
+uv run --group bench lakeloom-bench report latest
+uv run --group bench lakeloom-bench clean                       # deletes every bench_* model
+```
+
+**`run`** rebuilds the model `bench_omop_<level>` from scratch for each level:
+
+1. scan the level's catalog with column profiles;
+2. propose from the scan;
+3. approve as the dev reviewer `alice` (the agent never reviews);
+4. release the model;
+5. export every deliverable.
+
+Everything Lakeloom returned is kept in the session folder under `.bench-data/runs/`.
+
+**`score`** reads only those stored files, so it can be repeated at any time and gives
+identical results.
+
+### Reading the report
+
+`report.md` opens with one row per run.
+
+- Each stage cell shows **strict / relaxed F1**:
+  - *strict* counts terms whose names match exactly after normalisation, or through a
+    synonym;
+  - *relaxed* also accepts word overlap and terms that describe the same columns.
+- `—` means not measurable; `n/a` means the gold has nothing for that stage.
+- Below the table come every metric per stage, the release check, timings, MCP calls,
+  memory, and notes on how the numbers were produced (automatic approvals, sample policy,
+  workarounds).
+- `results.json` holds the same numbers for tools. Its schema is
+  `docs/schemas/bench-results.schema.json`.
+- `<run>/alignment.json` lists which predicted item matched which gold item.
+
 ## Tests
 
 ```sh
 uv run --group bench pytest benchmarks/semantic/tests                 # unit tests
-uv run --group bench pytest -m contract benchmarks/semantic/tests     # live stack, after `load omop`
+uv run --group bench pytest -m contract benchmarks/semantic/tests     # live stack (~1 min)
 ```
 
 ## Adding a dataset

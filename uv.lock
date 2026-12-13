@@ -1170,6 +1170,7 @@ bench = [
     { name = "lakeloom-bench" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyarrow" },
+    { name = "pyshacl" },
     { name = "scipy" },
     { name = "sqlglot" },
 ]
@@ -1227,6 +1228,7 @@ bench = [
     { name = "lakeloom-bench", editable = "benchmarks/semantic" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
     { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "pyshacl", specifier = ">=0.40.2" },
     { name = "scipy", specifier = ">=1.18.1" },
     { name = "sqlglot", specifier = ">=30.40.0" },
 ]
