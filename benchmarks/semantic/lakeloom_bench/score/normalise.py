@@ -11,8 +11,8 @@
 5. singularise each token (simple English rules);
 6. drop stop words when something remains.
 
-Abbreviation lists are CSV files ``abbreviation,expansion`` (a header row is allowed); an
-expansion may have several words.
+Abbreviation lists are CSV files ``abbreviation,expansion`` (a header row and ``#`` comment
+lines are allowed); an expansion may have several words.
 """
 
 import csv
@@ -65,7 +65,13 @@ def load_abbreviations(path: Path) -> dict[str, tuple[str, ...]]:
     table: dict[str, tuple[str, ...]] = {}
     with path.open(encoding="utf-8", newline="") as handle:
         for row in csv.reader(handle):
-            if len(row) < 2 or not row[0].strip() or row[0].strip().lower() == "abbreviation":
+            first = row[0].strip() if row else ""
+            if (
+                len(row) < 2
+                or not first
+                or first.startswith("#")
+                or first.lower() == "abbreviation"
+            ):
                 continue
             table[row[0].strip().casefold()] = tuple(row[1].strip().casefold().split())
     return table

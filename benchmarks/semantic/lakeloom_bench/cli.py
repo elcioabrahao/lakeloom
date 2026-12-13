@@ -9,12 +9,12 @@ import dataclasses
 import json
 import time
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 import typer
 
 from lakeloom_bench.config import BenchSettings, find_repo_root
-from lakeloom_bench.datasets import DATASETS, get_dataset
+from lakeloom_bench.datasets import DATASETS, get_dataset, staging_dir
 from lakeloom_bench.datasets.base import catalog_name
 from lakeloom_bench.datasets.manifest import load_manifest
 from lakeloom_bench.fetch import FetchError, FetchResult, fetch_dataset
@@ -126,7 +126,7 @@ def _verified_cache(settings: BenchSettings, dataset: str) -> Path:
 
 @app.command()
 def gold(
-    dataset: Annotated[str, typer.Argument(help="Dataset whose gold to build: 'omop'.")],
+    dataset: Annotated[str, typer.Argument(help="Dataset whose gold to build: 'omop' or 'npd'.")],
     data_dir: DataDir = None,
 ) -> None:
     """Build the reference ("gold") model a dataset is scored against.
@@ -152,7 +152,7 @@ def gold(
 
 @app.command()
 def load(
-    dataset: Annotated[str, typer.Argument(help="Dataset to load: 'omop'.")],
+    dataset: Annotated[str, typer.Argument(help="Dataset to load: 'omop' or 'npd'.")],
     levels: Annotated[
         str,
         typer.Option(
@@ -186,6 +186,11 @@ def load(
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None
     cache = _verified_cache(settings, dataset)
+    if dataset == "npd" and not (staging_dir(cache, "npd") / "schema.json").exists():
+        from lakeloom_bench.datasets.npd import stage
+
+        typer.echo("npd: staging the dump through the throwaway npd-db container")
+        stage(cache, staging_dir(cache, "npd"), find_repo_root(), progress=typer.echo)
     ds = get_dataset(dataset, cache)
     reference = ds.build_gold(load_manifest().dataset(dataset))
     lake = settings.lake_dir
@@ -215,7 +220,20 @@ def load(
                 om_token=token,
             )
             typer.echo(f"{catalog}: registered in Unity Catalog and OpenMetadata")
-        reports.append(dataclasses.asdict(report))
+        entry = dataclasses.asdict(report)
+        source_rows = getattr(ds, "source_rows", None)
+        if callable(source_rows):
+            expected = cast("dict[str, int]", source_rows())
+            mismatched = {
+                t: (expected[t], n) for t, n in report.rows.items() if expected.get(t) != n
+            }
+            entry["row_counts_match_source"] = not mismatched
+            entry["row_count_mismatches"] = mismatched
+            typer.echo(
+                f"{catalog}: row counts "
+                + ("match the source" if not mismatched else f"DIFFER: {mismatched}")
+            )
+        reports.append(entry)
     target = lake / f"{dataset}-load.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(

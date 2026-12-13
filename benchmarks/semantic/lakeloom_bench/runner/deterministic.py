@@ -6,7 +6,8 @@ For one dataset at one level, against model ``bench_<dataset>_<level>``:
 2. ``create_model`` (dry run, then confirm).
 3. ``scan_lake_source`` of the level's catalog with column profiles.
 4. ``propose_from_scan`` → ``submit_proposal`` → approval by the human reviewer
-   (``review``). The deterministic mapper is the only author.
+   (``review``), in foreign-key-ordered batches of tables that each fit one proposal part
+   (``batches``; ADR 0019 finding 1). The deterministic mapper is the only author.
 5. Stage tools that need no agent:
    - ``harvest_vocabulary_candidates`` on the scanned column names;
    - ``assess_taxonomy_coverage`` with the scanned table names as topics.
@@ -30,6 +31,7 @@ from typing import Any
 
 from rdflib import Graph
 
+from lakeloom_bench.runner.batches import plan_batches, scan_graph
 from lakeloom_bench.runner.cleanup import delete_model
 from lakeloom_bench.runner.exports import pull_exports
 from lakeloom_bench.runner.mcp_client import LakeloomClient, ToolError
@@ -64,6 +66,10 @@ REQUIRED_TOOLS: tuple[str, ...] = (
     "export_model",
 )
 
+# Estimated operations per proposal batch: below OpenMetadata's limit of 1000 operations
+# per native change set, with room for axioms the estimate does not count.
+BATCH_BUDGET = 800
+
 _RDF_FORMATS = {"turtle": "turtle", "skos": "turtle", "jsonld": "json-ld", "rdfxml": "xml"}
 
 
@@ -86,6 +92,7 @@ class RunRecord:
     scan_id: str | None = None
     scan_tables: int = 0
     proposals: list[str] = field(default_factory=list[str])
+    batches: list[int] = field(default_factory=list[int])  # tables per proposal batch
     reviews: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     release: dict[str, Any] = field(default_factory=dict[str, Any])
     stage_seconds: dict[str, float] = field(default_factory=dict[str, float])
@@ -176,25 +183,46 @@ async def run_deterministic(
         record.scan_tables = len(tables)
         mark(step, t)
 
-        step = "propose"
-        t = time.monotonic()
-        proposed = await client.call(
-            "propose_from_scan", {"scan_id": record.scan_id, "model": record.model}
-        )
-        proposal = proposed.get("proposal") or {}
-        if proposal.get("id"):
+        # Propose and approve in foreign-key-ordered batches (runner/batches.py, finding 1).
+        graph, estimates = scan_graph(tables)
+        batches = plan_batches(graph, estimates, BATCH_BUDGET)
+        record.batches = [len(b) for b in batches]
+        propose_seconds = review_seconds = 0.0
+        for number, batch in enumerate(batches, start=1):
+            step = "propose"
+            t = time.monotonic()
+            names = [
+                f"{record.catalog}.{tb['ref']['schema']}.{name}"
+                for name in batch
+                for tb in tables
+                if tb["ref"]["name"] == name
+            ]
+            proposed = await client.call(
+                "propose_from_scan",
+                {"scan_id": record.scan_id, "model": record.model, "tables": names},
+            )
+            proposal = proposed.get("proposal") or {}
+            propose_seconds += time.monotonic() - t
+            if not proposal.get("id"):
+                continue
             record.proposals.append(str(proposal["id"]))
-        mark(step, t)
-
-        step = "review"
-        t = time.monotonic()
-        if proposal.get("id"):
+            step = "review"
+            t = time.monotonic()
             await client.call("submit_proposal", {"proposal_id": proposal["id"]})
             decided: ReviewRecord = await review(client, proposal, policy)
             record.reviews.append(asdict(decided))
+            review_seconds += time.monotonic() - t
             if decided.outcome.startswith("error:"):
-                raise ToolError("review_proposal", decided.outcome[6:], decided.message or "")
-        mark(step, t)
+                raise ToolError(
+                    "review_proposal",
+                    decided.outcome[6:],
+                    f"batch {number}/{len(batches)}: {decided.message or ''}",
+                )
+            progress(
+                f"{record.model}: batch {number}/{len(batches)} ({len(batch)} tables) approved"
+            )
+        record.stage_seconds["propose"] = round(propose_seconds, 2)
+        record.stage_seconds["review"] = round(review_seconds, 2)
 
         step = "stage_tools"
         t = time.monotonic()
@@ -210,9 +238,16 @@ async def run_deterministic(
         stage_out["harvest_vocabulary_candidates"] = await client.call(
             "harvest_vocabulary_candidates", {"tags": columns[:1000]}
         )
-        stage_out["assess_taxonomy_coverage"] = await client.call(
-            "assess_taxonomy_coverage", {"model": record.model, "topics": topics}
-        )
+        # The tool takes at most 50 topics per call.
+        stage_out["assess_taxonomy_coverage"] = {
+            "chunks": [
+                await client.call(
+                    "assess_taxonomy_coverage",
+                    {"model": record.model, "topics": topics[i : i + 50]},
+                )
+                for i in range(0, len(topics), 50)
+            ]
+        }
         exports = folder / "exports"
         exports.mkdir(parents=True, exist_ok=True)
         for name, body in stage_out.items():
@@ -232,7 +267,7 @@ async def run_deterministic(
         mark(step, t)
 
         record.status = "completed"
-    except (ToolError, RuntimeError, KeyError) as exc:
+    except Exception as exc:  # any failure ends the run; it is recorded, not raised
         record.status = "failed"
         record.stopped_at = step
         code = exc.code if isinstance(exc, ToolError) else type(exc).__name__

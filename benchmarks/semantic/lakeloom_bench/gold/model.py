@@ -31,6 +31,7 @@ __all__ = [
     "SourceRef",
     "Stage",
     "Term",
+    "UnresolvedMapping",
     "dump_gold",
     "gold_json_schema",
     "schema_text",
@@ -103,6 +104,15 @@ class Scope(_Gold):
     notes: str = ""
 
 
+class UnresolvedMapping(_Gold):
+    """A source mapping the builder could not attribute to base tables and columns (NPD:
+    an R2RML term map whose SQL expression is not a plain column). Excluded from recall."""
+
+    mapping: str  # e.g. the R2RML triples map IRI
+    item: str  # the column, template or alias concerned
+    reason: str
+
+
 class SourceRef(_Gold):
     artefact: str  # manifest artefact id
     sha256: str
@@ -117,6 +127,9 @@ class GoldTrack(_Gold):
     object_properties: list[ObjectProperty] = []
     datatype_properties: list[DatatypeProperty] = []
     mappings: list[Mapping] = []
+    unresolved_mappings: list[UnresolvedMapping] = []
+    # Gold class and property ids that the dataset's own queries use (FR-BEN-21).
+    query_vocabulary: list[str] = []
 
     @model_validator(mode="after")
     def _consistent(self) -> "GoldTrack":

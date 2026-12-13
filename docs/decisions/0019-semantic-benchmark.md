@@ -1,6 +1,6 @@
 # 0019. Semantic benchmark (OMOP + NPD)
 
-- Status: accepted (B0, B1 and B2, 2026-12-13); later milestones add to it
+- Status: accepted (B0 to B3, 2026-12-13); later milestones add to it
 - Date: 2026-12-13
 - Requirements: FR-BEN-01 … FR-BEN-32, NFR-BEN-01 … NFR-BEN-10
 
@@ -421,3 +421,121 @@ How to read these numbers:
   (substantive definition coverage 0.0 → 1.0).
 - **Value track:** zero in deterministic mode. The mapper does not look at vocabulary
   data.
+
+## B3: NPD (2026-12-13)
+
+### Load (spec §5.2, FR-BEN-03, FR-BEN-04)
+
+- **Staging:** the first `load npd` stages the dump.
+  1. It starts `npd-db` (profile `bench-npd`).
+  2. It loads `npd.psql` with `psql`, because the dump sets
+     `standard_conforming_strings=off`.
+  3. It reads every table back with psycopg (identifiers quoted by `psycopg.sql`).
+  4. It writes Parquet and `schema.json` (columns, types, primary keys, foreign keys,
+     source row counts) to `.bench-data/staging/npd/`.
+  5. It removes the container.
+
+  Later loads read the staging. The whole first load takes about 20 s.
+- **Size:** 70 tables, 962 columns and 257,271 rows; every table has a primary key, some
+  composite.
+- **Row counts:** the load report compares the rows of each *written* Delta table with the
+  source `count(*)`. They match at every level.
+- **Types:** the type table is in `datasets/npd.py`. `numeric(p,s)` becomes
+  `decimal(p,s)`.
+- **Levels:**
+  - **L1:** primary keys and the 89 single-column foreign keys. Composite foreign keys
+    would be left out (a `lakeloom.foreignKey.<column>` carries one column); the dump has
+    none.
+  - **L2:** equals L1. The dump has no comments. The ontology's `sql:comment` /
+    `sql:label` annotations are column documentation, but they are part of the gold and
+    are not used (spec §5.2).
+  - **L3:** one table tag, `TableGroup.<first word of the table name>`.
+
+### Gold (FR-BEN-10)
+
+- **Scope:** only the NPD vocabularies (`npd-v2#`, `npd-v2-ptl#`, ids `ptl.<name>`). The
+  ontology also carries GeoSPARQL, BFO, GeoSciML and SKOS classes that a lake cannot
+  yield.
+- **Classes:** 211 classes = 211 terms. NPD classes have no `rdfs:label`, so the label is
+  the local name.
+- **Hierarchy:** 157 `rdfs:subClassOf` edges.
+- **Property domains (deviation):** only 117 of 228 datatype properties and 73 of 104
+  object properties declare a named domain, and NPD reuses generic properties (`name`,
+  `dateUpdated`, `dateSyncNPD`) across many classes. A missing domain is therefore taken
+  from the R2RML mappings:
+  1. for each source table, pick **one representative subject class**: the class that is
+     an ancestor of most of that table's subject classes. One table is often split into
+     many subclasses, such as the facility kinds;
+  2. keep only the most general of those representatives;
+  3. if several remain, the property appears once per domain (`prop:<name>@<Class>`).
+
+  A lake-derived model has one property per class too. The result: 88 object and 521
+  datatype properties; 29 properties without a domain, or without a single range, are
+  left out.
+- **Mappings:** every R2RML logical table is an SQL query (1177 triples maps, 91 with
+  joins and aliased columns).
+  - They are parsed with sqlglot; each referenced output column is resolved through
+    FROM/JOIN aliases, or through the pinned schema for unqualified columns.
+  - A map without `rr:class` takes the classes of the map with the same subject template
+    (canonicalised to base columns).
+  - Result: 2896 mappings over 69 tables. The **2 unresolvable** references are SQL
+    expressions; they are listed in `unresolved_mappings` and excluded from recall.
+- **Format:** the gold format gained `unresolved_mappings` and `query_vocabulary`. Both
+  are additive; OMOP leaves them empty.
+
+### Query-vocabulary coverage (FR-BEN-21)
+
+- The 31 queries mention 52 gold items: classes, plus properties by base name.
+- The metric is the share with a matched counterpart (class alignment, or a matched
+  `prop:<name>` / `prop:<name>@…`), strict and relaxed, with the missing items listed.
+- Stage 2 now accepts several gold terms per column: an NPD table's rows can belong to
+  several classes.
+
+### Abbreviations (FR-BEN-17)
+
+`benchmarks/semantic/abbreviations/npd.csv` expands the FactPages prefixes (`wlb`
+wellbore, `prl` production licence, `fcl` facility, …). It was compiled from the schema's
+column prefixes and table names, not from the ontology, and is used by the scorer only.
+
+### Runner changes found with NPD
+
+- **Proposal batches.** OpenMetadata accepts **at most 1000 operations per native change
+  set**. NPD L2 is about 1100 operations, so it cannot be one proposal part. Several parts
+  fail on approval (finding 1). The runner therefore proposes in batches of tables, each
+  approved before the next (`runner/batches.py`):
+  - foreign-key strongly connected components in topological order, targets first;
+  - packed under an estimate of 800 operations per batch.
+
+  Every relation then points inside its batch or at an approved concept. The resulting
+  model is the same; only the review is split. OMOP is one batch, NPD two (50 + 20
+  tables).
+- **Large responses.** The bench client raises the MCP SDK's limit of 1 MiB per
+  server-sent event to 64 MiB (finding 4).
+- **Taxonomy coverage.** `assess_taxonomy_coverage` takes at most 50 topics, so it is
+  called in chunks.
+- **Failures.** Any exception now ends a run as `failed` with the step recorded, instead of
+  escaping.
+
+### Findings (added)
+
+1. *(extended)* **Large scans cannot be proposed in one piece.** OpenMetadata accepts at
+   most 1000 operations per native change set, and splitting into parts breaks on
+   cross-part relations. Together, these leave no single proposal for a scan of about 70
+   tables. The workaround lives in the bench runner, not in Lakeloom.
+4. **Exports arrive as one MCP response.** NPD's `export_model` (JSON-LD and Turtle) is
+   larger than the 1 MiB per event that the MCP Python SDK accepts by default. An agent
+   using the default client cannot fetch the NPD model (relevant for B4). The deliverable
+   resources (`lakeloom://models/<slug>/deliverables/…`) or chunked exports would avoid
+   this.
+
+### First NPD numbers (deterministic, L2, strict / relaxed F1)
+
+| S1 terms | S2 column→term | S3 edges | S5 classes | S5 object props | S5 datatype props | query vocab. | S6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.135 / 0.192 | 0.000 / 0.000 | 0.000 / 0.000 | 0.135 / 0.192 | 0.102 / 0.181 | 0.019 / 0.055 | 3 / 5 of 52 | pass |
+
+- **Terse names:** NPD names (`wlbNsDeg`, `fclPoint`) and the lack of comments leave the
+  mapper's table concepts far from the expert classes. The abbreviation list is what
+  lifts the relaxed scores.
+- **Runtime:** the run takes about 2 minutes, mostly release (51 s), approval (35 s) and
+  exports (24 s).
