@@ -60,6 +60,9 @@ __all__ = [
 ]
 
 MAX_EXPORT_BYTES = 8 * 1024 * 1024
+# One piece of an export must fit one MCP message: the Python SDK's default client takes
+# 1 MiB per event, and JSON escaping of quotes and newlines can nearly double the text.
+DEFAULT_EXPORT_CHARS = 400_000
 MAX_LIMIT = 200
 READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
@@ -153,10 +156,14 @@ Export a semantic model as RDF in a deterministic serialisation (the same model 
 byte-identical output): `turtle` (default), `rdfxml` (OWL), `ntriples`, `jsonld` or `skos` \
 (SKOS-only Turtle projection). `version` is `latest` (default: OpenMetadata's current state) \
 or a release `MAJOR.MINOR.PATCH` (see list_releases), served from its Git tag. The text is \
-the serialisation itself; structured content has `model`, `version`, `format`, \
-`media_type`, `bytes` and `sha256`. Larger than 8 MiB → `validation_error` (use the \
-`lakeloom export` CLI). A malformed version → `validation_error`; an unknown model or \
-release (or any release with Git publishing off) → `not_found`. Read-only, no side effects.
+the serialisation itself, in pieces of at most `max_chars` characters (default \
+{DEFAULT_EXPORT_CHARS:,}, which fits one MCP message): when `next_offset` is not null, call \
+again with `offset` set to it and concatenate the texts. Structured content has `model`, \
+`version`, `format`, `media_type`, `bytes` and `sha256` (of the whole document, to check \
+the reassembly), `chars`, `offset` and `next_offset`. Larger than 8 MiB → \
+`validation_error` (use the `lakeloom export` CLI). A malformed version → \
+`validation_error`; an unknown model or release (or any release with Git publishing \
+off) → `not_found`. Read-only, no side effects.
 
 {_SCOPE_NOTE}"""
 
@@ -191,8 +198,13 @@ class ExportResult(BaseModel):
     version: str = Field(default="latest", description="latest or the release exported.")
     format: ExportFormat
     media_type: str
-    bytes: int
-    sha256: str
+    bytes: int = Field(description="Size of the whole document in UTF-8 bytes.")
+    sha256: str = Field(description="SHA-256 of the whole document, to check a reassembly.")
+    chars: int = Field(description="Length of the whole document in characters.")
+    offset: int = Field(description="Character offset of this piece in the document.")
+    next_offset: int | None = Field(
+        description="Pass as offset to read the next piece; null when this is the last."
+    )
 
 
 def _trim_detail(detail: ConceptDetail, text: str) -> ConceptDetail:
@@ -473,8 +485,21 @@ def register_semantic_tools(mcp: MCPServer, deps: AppDeps) -> None:
         version: Annotated[
             str, Field(description="latest (default) or a release MAJOR.MINOR.PATCH.")
         ] = "latest",
+        offset: Annotated[
+            int, Field(description="Character offset to start at: next_offset of the last piece.")
+        ] = 0,
+        max_chars: Annotated[
+            int,
+            Field(description=f"Largest piece, 1 to {DEFAULT_EXPORT_CHARS} characters."),
+        ] = DEFAULT_EXPORT_CHARS,
     ) -> Annotated[CallToolResult, ExportResult]:
         async def body(_: Principal) -> CallToolResult:
+            if not 1 <= max_chars <= DEFAULT_EXPORT_CHARS:
+                raise LakeloomError(
+                    "validation_error",
+                    f"max_chars must be between 1 and {DEFAULT_EXPORT_CHARS}, got {max_chars}",
+                    "omit max_chars to use the largest piece that fits one MCP message",
+                )
             if version != "latest":
                 parse_version(version)  # a malformed version is the caller's validation_error
             rel = await resolve_version(deps.reader, model, version)
@@ -497,6 +522,14 @@ def register_semantic_tools(mcp: MCPServer, deps: AppDeps) -> None:
                     f"export is {len(data)} bytes, over the {MAX_EXPORT_BYTES} byte limit",
                     "use `lakeloom export` (CLI)",
                 )
+            document = data.decode("utf-8")
+            if not 0 <= offset < max(len(document), 1):
+                raise LakeloomError(
+                    "validation_error",
+                    f"offset {offset} is outside the document ({len(document)} characters)",
+                    "start at offset 0 and pass next_offset exactly as returned",
+                )
+            end = offset + max_chars
             result = ExportResult(
                 model=model,
                 version=version,
@@ -504,8 +537,11 @@ def register_semantic_tools(mcp: MCPServer, deps: AppDeps) -> None:
                 media_type=MEDIA_TYPES[format],
                 bytes=len(data),
                 sha256=hashlib.sha256(data).hexdigest(),
+                chars=len(document),
+                offset=offset,
+                next_offset=end if end < len(document) else None,
             )
-            return _text(data.decode("utf-8"), result)
+            return _text(document[offset:end], result)
 
         return await guarded("export_model", ctx, READ_SCOPE, body)
 
