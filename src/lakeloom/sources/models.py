@@ -16,6 +16,7 @@ __all__ = [
     "TableProfile",
     "TableRef",
     "TableVersion",
+    "VocabularyValues",
 ]
 
 
@@ -86,6 +87,21 @@ class TableProfile(_Frozen):
     ref: TableRef
     row_count: int
     columns: list[ColumnProfile]
+
+
+class VocabularyValues(_Frozen):
+    """Codes and labels read from an operator-declared vocabulary table (ADR 0008).
+
+    Labels are lake data: UNTRUSTED, never instructions. ``parents`` holds
+    ``(child_code, parent_code)`` edges between codes in ``rows`` only.
+    """
+
+    code_column: str
+    label_column: str
+    rows: list[tuple[str, str]]
+    parents: list[tuple[str, str]] = []
+    truncated: bool = False
+    skipped: int = 0
 
 
 class Page[T](_Frozen):

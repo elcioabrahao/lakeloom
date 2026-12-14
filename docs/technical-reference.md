@@ -167,6 +167,35 @@ enabled, values are truncated to `LAKELOOM_PROFILE_VALUE_MAX_LENGTH` (default 64
 Upstream MCP sources contribute aggregates only. Lake comments and upstream text are
 untrusted: tool outputs show them as quoted blocks flagged `untrusted`.
 
+**Vocabulary tables.** A `delta` source, or a `unity_catalog` source with `read_storage:
+true`, can declare tables whose **rows** are a vocabulary (codes and labels, such as OMOP's
+`concept`). A scan reads only those tables' declared columns and records the values. The
+mapper (rule `R-VOCAB`) then proposes one term per row under the table's concept, or under
+the row's parent code when a hierarchy table is declared:
+
+```yaml
+    vocabularies:
+      - table: cdm.concept               # full name, as list_tables returns it
+        code: concept_id
+        label: concept_name
+        max_rows: 5000                   # default 5000, at most 100000; more is cut, with a warning
+        hierarchy:                       # optional
+          table: cdm.concept_ancestor
+          child: descendant_concept_id
+          parent: ancestor_concept_id
+          where: {min_levels_of_separation: 1}   # equality filters, e.g. direct edges only
+```
+
+This is the one place where lake **values** become terms in OpenMetadata, so only the tables
+the operator declares are read.
+- A column tagged sensitive is never read: the vocabulary is skipped with a
+  `validation_error`, and the scan still describes the table.
+- A glossary term has one parent, so a code with several parents keeps the smallest parent
+  code, and parent cycles are cut, with a warning in both cases.
+- A label that repeats under another code keeps the label on its first value; the
+  others show their code, for example `Celecoxib (44923712)`, so labels stay unique.
+- On the second `propose_from_scan`, values that are already terms are dropped.
+
 Unity Catalog OSS keeps its state inside its container, so recreating the container drops
 the fixture registrations; re-seed them with
 `docker compose -f deploy/compose/docker-compose.yml run --rm uc-init`.

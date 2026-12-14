@@ -16,7 +16,7 @@ from typing import Any
 from lakeloom.config import Settings
 from lakeloom.errors import LakeloomError
 from lakeloom.sources.base import ProfilePolicy, SourceCapabilities
-from lakeloom.sources.config import DeltaSourceConfig, DeltaTableEntry
+from lakeloom.sources.config import DeltaSourceConfig, DeltaTableEntry, VocabularySpec
 from lakeloom.sources.models import (
     ColumnInfo,
     Constraint,
@@ -24,10 +24,11 @@ from lakeloom.sources.models import (
     TableProfile,
     TableRef,
     TableVersion,
+    VocabularyValues,
 )
 from lakeloom.untrusted import UntrustedText
 
-__all__ = ["DeltaStorageSource", "build_source"]
+__all__ = ["DeltaStorageSource", "build_source", "relative_ref"]
 
 _NOT_FOUND_HINT = "check the table URI in LAKELOOM_CONFIG_FILE"
 _SPARK_TYPES = {
@@ -107,7 +108,8 @@ def _read_table(entry: DeltaTableEntry, ref: TableRef, source_name: str) -> Tabl
         schema = table.schema()
         meta = table.metadata()
         version = table.version()
-        history = table.history(1)
+        # deltalake >= 1.7 returns a generator; materialise it (also fine for older lists).
+        history = list(table.history(1))
     except Exception as exc:
         raise _wrap(exc, entry) from None
     conf: dict[str, str] = dict(meta.configuration or {})
@@ -204,6 +206,7 @@ class DeltaStorageSource:
         self.name = config.name
         self.om_service = config.om_service
         self.capabilities = SourceCapabilities(profiling=True, versions=True, constraints=True)
+        self.vocabularies: list[VocabularySpec] = list(config.vocabularies)
         self._entries: dict[tuple[str | None, str, str], DeltaTableEntry] = {}
         for entry in config.tables:
             name = entry.name or entry.uri.rstrip("/").rsplit("/", 1)[-1]
@@ -251,8 +254,53 @@ class DeltaStorageSource:
         description = await self.describe_table(ref)
         return await asyncio.to_thread(_profile, entry, description, policy)
 
+    async def read_vocabulary(
+        self, ref: TableRef, spec: VocabularySpec, policy: ProfilePolicy
+    ) -> VocabularyValues:
+        """Codes, labels and (optionally) parent codes of a declared vocabulary table."""
+        from lakeloom.sources import vocabulary as vocab
+
+        description = await self.describe_table(ref)
+        vocab.check_columns(description, [spec.code, spec.label], policy)
+        entry = self._entry(ref)
+        rows, truncated, skipped = await asyncio.to_thread(
+            lambda: vocab.read_rows(self._dataset(entry), spec)
+        )
+        parents: list[tuple[str, str]] = []
+        if spec.hierarchy is not None:
+            edge_ref = relative_ref(spec.hierarchy.table, ref)
+            edge_entry = self._entry(edge_ref)
+            vocab.check_columns(
+                await self.describe_table(edge_ref),
+                [spec.hierarchy.child, spec.hierarchy.parent],
+                policy,
+            )
+            hierarchy = spec.hierarchy
+            codes = {code for code, _ in rows}
+            parents = await asyncio.to_thread(
+                lambda: vocab.read_edges(self._dataset(edge_entry), hierarchy, codes)
+            )
+        return vocab.values_of(spec, rows, truncated, skipped, parents)
+
+    def _dataset(self, entry: DeltaTableEntry) -> Any:
+        deltalake = _require_deltalake()
+        try:
+            return deltalake.DeltaTable(
+                entry.uri, storage_options=entry.storage_options or None
+            ).to_pyarrow_dataset()
+        except Exception as exc:
+            raise _wrap(exc, entry) from None
+
     async def aclose(self) -> None:
         return None
+
+
+def relative_ref(full_name: str, near: TableRef) -> TableRef:
+    """``catalog.schema.table``, or ``schema.table`` in ``near``'s catalog."""
+    parts = full_name.split(".")
+    if len(parts) == 3:
+        return TableRef(catalog=parts[0], schema=parts[1], name=parts[2])
+    return TableRef(catalog=near.catalog, schema=parts[0], name=parts[1])
 
 
 def build_source(config: DeltaSourceConfig, settings: Settings) -> DeltaStorageSource:

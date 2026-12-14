@@ -9,11 +9,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The mapper's placeholder description for a concept from an undocumented table
+  ("Concept derived from table <name>.") no longer counts as a definition. This applies to
+  the glossary quality block, `validate_thesaurus`, `get_annotation_stats` and the next
+  step that asks for definitions. A model built from a lake without comments used to
+  report itself 100 % defined. Found by the semantic benchmark (ADR 0019, finding 3).
+
 - `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
   400 `query param description must not be null`), although `definition` is optional. The
   term is now created with an empty description. Found by Textloom's contract tests.
 
 ### Added
+
+- Vocabulary tables declared by the operator (`vocabularies:` on a `delta` source, or on a
+  `unity_catalog` source with `read_storage: true`). Mapper rule `R-VOCAB`.
+  - A scan reads only the declared code and label columns, and the optional hierarchy
+    table's columns. A column tagged sensitive is refused. `max_rows` caps the rows read.
+  - The values are recorded in the scan (`vocabulary` on the table, or `vocabulary_error`).
+  - The mapper proposes one term per row, labelled with the row's label. Its parent is the
+    row's parent code (one parent each; cycles are cut), or the table's concept.
+  - The description is a placeholder that does not count as a definition.
+  - The second `propose_from_scan` drops values that are already terms.
+  - Found by the semantic benchmark (ADR 0019, `value_level_semantics`).
+
+- Column terms (mapper rule `R-COLTERM`), opt-in per model with `mapping.column_terms: true`
+  in the model policy.
+  - Each distinct business column name in a scan becomes a glossary term of its own: one
+    term for `order_date` even when several tables have it.
+  - Keys are left out: a column that is a primary or foreign key in any table, or whose
+    name ends in `_id` or `_key`.
+  - The description comes from the first column comment. Without one, it is a placeholder
+    that does not count as a definition.
+  - A name a table concept already has is skipped, with a warning.
+  - The second `propose_from_scan` realizes each of the term's columns on it.
+  - Columns stay attributes of their table's concept as before.
+  - Found by the semantic benchmark (ADR 0019, `column_as_attribute`).
+
+- Abbreviation expansion in labels (mapper rule `R-ABBREV`). When a table name has
+  abbreviations (`order_qty`, NPD's `wlbNsDeg`), the proposed concept gets the expanded
+  words as its `display_name` ("Order Quantity") and the raw name as a synonym. The concept
+  name stays as before, so a model mapped before and after the change keeps its names.
+  - Expansions come from a small generic list (`qty`, `amt`, `dt`, `addr`, `cust`, …) and
+    the model's own `mapping.abbreviations` in the model policy, which wins on the same key.
+  - Words are split on underscores, camelCase and digits.
+  - Found by the semantic benchmark (ADR 0019, `abbreviated_name`).
 
 - Semantic benchmark, milestone B0 (ADR 0019): `benchmarks/semantic` with
   `lakeloom-bench fetch`, which downloads the pinned OMOP GiBleed and NPD Benchmark files

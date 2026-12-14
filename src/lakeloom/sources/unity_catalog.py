@@ -35,8 +35,13 @@ from pydantic import SecretStr
 from lakeloom.config import Settings
 from lakeloom.errors import LakeloomError
 from lakeloom.sources.base import ProfilePolicy, SourceCapabilities
-from lakeloom.sources.config import DeltaSourceConfig, DeltaTableEntry, UnityCatalogSourceConfig
-from lakeloom.sources.delta_storage import DeltaStorageSource
+from lakeloom.sources.config import (
+    DeltaSourceConfig,
+    DeltaTableEntry,
+    UnityCatalogSourceConfig,
+    VocabularySpec,
+)
+from lakeloom.sources.delta_storage import DeltaStorageSource, relative_ref
 from lakeloom.sources.models import (
     ColumnInfo,
     Constraint,
@@ -44,6 +49,7 @@ from lakeloom.sources.models import (
     TableProfile,
     TableRef,
     TableVersion,
+    VocabularyValues,
 )
 from lakeloom.untrusted import UntrustedText
 
@@ -139,6 +145,7 @@ class UnityCatalogSource:
         self.capabilities = SourceCapabilities(
             profiling=config.read_storage, versions=config.read_storage, constraints=True
         )
+        self.vocabularies: list[VocabularySpec] = list(config.vocabularies)
         self._config = config
         self._base = str(config.url).rstrip("/") + API_PREFIX
         self._token_env = config.token_env
@@ -398,23 +405,60 @@ class UnityCatalogSource:
             return location
         return None
 
-    def _delta_for(
+    def _delta_entry(
         self, ref: TableRef, body: dict[str, Any], description: TableDescription
-    ) -> DeltaStorageSource | None:
+    ) -> DeltaTableEntry | None:
         if str(body.get("data_source_format", "DELTA")).upper() != "DELTA":
             return None
         uri = self._storage_uri(description.storage_location)
         if uri is None:
             return None
-        entry = DeltaTableEntry(
+        return DeltaTableEntry(
             uri=uri,
             catalog=ref.catalog,
             schema=ref.schema_,
             name=ref.name,
             column_tags={c.name: c.tags for c in description.columns if c.tags},
         )
+
+    def _delta_for(
+        self, ref: TableRef, body: dict[str, Any], description: TableDescription
+    ) -> DeltaStorageSource | None:
+        entry = self._delta_entry(ref, body, description)
+        if entry is None:
+            return None
         config = DeltaSourceConfig(type="delta", name=f"{self.name}:storage", tables=[entry])
         return self._delta_factory(config)
+
+    async def read_vocabulary(
+        self, ref: TableRef, spec: VocabularySpec, policy: ProfilePolicy
+    ) -> VocabularyValues:
+        """Read a declared vocabulary through its Delta storage (needs ``read_storage``)."""
+        if not self._config.read_storage:
+            raise LakeloomError(
+                "validation_error",
+                f"vocabularies are not read for Unity Catalog source {self.name!r}",
+                hint="set read_storage: true on the source to read vocabulary tables in place",
+            )
+        refs = [ref]
+        if spec.hierarchy is not None:
+            refs.append(relative_ref(spec.hierarchy.table, ref))
+        entries: list[DeltaTableEntry] = []
+        for table in refs:
+            body = await self._table_json(table)
+            entry = self._delta_entry(table, body, self._describe(table, body))
+            if entry is None:
+                raise LakeloomError(
+                    "validation_error",
+                    f"table {table.full_name!r} is not a Delta table on supported storage",
+                    hint="vocabularies need DELTA tables at a file://, s3://, abfss:// or "
+                    "gs:// path",
+                )
+            entries.append(entry)
+        config = DeltaSourceConfig(
+            type="delta", name=f"{self.name}:storage", tables=entries, vocabularies=[spec]
+        )
+        return await self._delta_factory(config).read_vocabulary(ref, spec, policy)
 
     async def get_table_version(self, ref: TableRef) -> TableVersion:
         if not self._config.read_storage:

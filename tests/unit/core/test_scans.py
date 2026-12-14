@@ -320,3 +320,41 @@ async def test_fr_src_10_profile_failure_keeps_description_and_version(
         assert t.profile_error["code"] == "upstream_unavailable"
     got = await repo.get(rec.id)
     assert all(t.profile_error for t in got.tables)
+
+
+async def test_declared_vocabulary_is_read_into_the_scan(
+    repo: ScanRepository, tmp_path: Path
+) -> None:
+    import pyarrow as pa
+    from deltalake import write_deltalake
+
+    write_deltalake(
+        str(tmp_path / "gender"), pa.table({"code": ["M", "F"], "name": ["Male", "Female"]})
+    )
+    write_deltalake(str(tmp_path / "broken"), pa.table({"code": ["x"]}))
+    cfg = DeltaSourceConfig.model_validate(
+        {
+            "type": "delta",
+            "name": "voc",
+            "tables": [
+                {"uri": (tmp_path / n).as_uri(), "catalog": "c", "schema": "s"}
+                for n in ("gender", "broken")
+            ],
+            "vocabularies": [
+                {"table": "c.s.gender", "code": "code", "label": "name"},
+                {"table": "c.s.broken", "code": "code", "label": "missing"},
+            ],
+        }
+    )
+    rec = await _service(repo, cfg).scan("voc", **WHO, client=None)
+
+    tables = {t.ref.name: t for t in rec.tables}
+    assert tables["gender"].vocabulary is not None
+    assert tables["gender"].vocabulary.rows == [("M", "Male"), ("F", "Female")]
+    broken = tables["broken"]
+    assert broken.vocabulary is None and broken.vocabulary_error is not None
+    assert broken.vocabulary_error["code"] == "validation_error"
+    assert rec.status == "completed"  # the table itself was read
+    assert any("vocabulary" in w and "broken" in w for w in rec.warnings)
+    stored = await repo.get(rec.id)
+    assert stored.tables[0].vocabulary == tables[stored.tables[0].ref.name].vocabulary

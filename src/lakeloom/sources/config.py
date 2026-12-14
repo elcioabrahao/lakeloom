@@ -32,6 +32,8 @@ __all__ = [
     "SourceConfig",
     "SourcesConfig",
     "UnityCatalogSourceConfig",
+    "VocabularyHierarchy",
+    "VocabularySpec",
     "load_sources_config",
 ]
 
@@ -40,6 +42,35 @@ _BUILTIN_TYPES = ("delta", "unity_catalog", "mcp", "snowflake")
 
 class _Base(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+_FULL_NAME = r"^[^.\s]+(\.[^.\s]+){1,2}$"
+_COLUMN = Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class VocabularyHierarchy(_Base):
+    """Where a vocabulary's broader codes are: an edge table of ``child``/``parent`` codes."""
+
+    table: Annotated[str, Field(pattern=_FULL_NAME)]
+    child: _COLUMN
+    parent: _COLUMN
+    where: dict[str, str | int | bool] = {}  # equality filters, e.g. direct edges only
+    max_rows: int = Field(default=100_000, ge=1, le=1_000_000)
+
+
+class VocabularySpec(_Base):
+    """An operator-declared vocabulary table: its rows become terms (mapper R-VOCAB).
+
+    Only declared tables are read, only their ``code``/``label`` (and hierarchy) columns,
+    and never a column tagged sensitive (FR-SRC-09). ``table`` is a full name as
+    ``list_tables`` returns it.
+    """
+
+    table: Annotated[str, Field(pattern=_FULL_NAME)]
+    code: _COLUMN
+    label: _COLUMN
+    max_rows: int = Field(default=5000, ge=1, le=100_000)
+    hierarchy: VocabularyHierarchy | None = None
 
 
 class DeltaTableEntry(_Base):
@@ -69,6 +100,7 @@ class DeltaSourceConfig(_Base):
     name: str
     tables: list[DeltaTableEntry]
     om_service: str | None = None  # OpenMetadata service name for FQN lookup (FR-SRC-07)
+    vocabularies: list[VocabularySpec] = []
 
 
 class UnityCatalogSourceConfig(_Base):
@@ -86,6 +118,7 @@ class UnityCatalogSourceConfig(_Base):
     # with ``url`` as the host and an optional ``~/.databrickscfg`` profile (TC-7).
     auth: Literal["token", "databricks"] = "token"
     profile: str | None = None
+    vocabularies: list[VocabularySpec] = []  # read from storage: needs read_storage
 
     @model_validator(mode="after")
     def _check_auth(self) -> "UnityCatalogSourceConfig":
@@ -93,6 +126,8 @@ class UnityCatalogSourceConfig(_Base):
             raise ValueError("auth: databricks takes no token_env (the SDK authenticates)")
         if self.profile is not None and self.auth != "databricks":
             raise ValueError("profile needs auth: databricks")
+        if self.vocabularies and not self.read_storage:
+            raise ValueError("vocabularies need read_storage: true (values are read in place)")
         return self
 
 

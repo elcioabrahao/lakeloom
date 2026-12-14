@@ -228,6 +228,17 @@ def _table_of(op: AddConcept) -> str | None:
     return next((e.ref for e in op.evidence if e.kind == "table"), None)
 
 
+def _columns_of(op: AddConcept) -> list[tuple[str, str]]:
+    """``(table, column)`` of a column term (R-COLTERM); empty for any other concept."""
+    if "R-COLTERM" not in op.rule_ids:
+        return []
+    return [
+        tuple(e.ref.rsplit(".", 1))  # type: ignore[misc]
+        for e in op.evidence
+        if e.kind == "column" and "." in e.ref
+    ]
+
+
 def _queries(op: AddConcept, table: str | None) -> list[str]:
     queries = [op.name]
     if table is not None:
@@ -329,8 +340,19 @@ class _Dedupe:
             if best is None or best.score < WARN_MIN:
                 continue
             ref = best.concept
+            if "R-VOCAB" in op.rule_ids:  # a vocabulary value exists or not; no asset
+                if best.score >= REALIZE_MIN and ref.fqn.rsplit(".", 1)[-1] == op.name:
+                    node = URIRef(ref.iri) if ref.iri else None
+                    self.replaced[op.name] = _Target(ref.fqn, ref.model, node)
+                    self.result.matches.append(
+                        Match(op_key(op), ref.fqn, best.score, best.matched_on, "realized")
+                    )
+                continue
             table = _table_of(op)
             asset = self._asset(table)
+            if asset is None:  # a column term: realized through its columns' tables
+                table = next((t for t, _ in _columns_of(op) if self._asset(t)), table)
+                asset = self._asset(table)
             action = "kept"
             if best.score >= REALIZE_MIN:
                 if asset is None:
@@ -446,6 +468,16 @@ class _Dedupe:
         target = self.replaced.get(op.name)
         if target is None:
             return [self._reparent(op)]
+        if "R-VOCAB" in op.rule_ids:  # the value is already a term
+            return []
+        columns = _columns_of(op)
+        if columns:  # an existing column term: realize each of its columns on it
+            out: list[ProposalOperation] = []
+            for table, column in columns:
+                asset = self._asset(table)
+                if asset is not None:
+                    out += self._realization(target, asset, column, op)
+            return out
         table = _table_of(op)
         asset = self._asset(table)
         if asset is None:  # replaced only when an asset was known

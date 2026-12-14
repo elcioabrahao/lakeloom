@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from rdflib import OWL, Graph, Literal, URIRef
 from rdflib.namespace import DCTERMS, RDF, SKOS
 
+from lakeloom.core.definitions import is_definition
 from lakeloom.core.map_profile import MapProfile
 from lakeloom.rdf.skos_enrichment import OM_FQN
 
@@ -303,7 +304,7 @@ def glossary_csv(entries: list[ConceptEntry]) -> str:
 
 def quality_score(entries: list[ConceptEntry]) -> QualityScore:
     current = [e for e in entries if not e.deprecated]
-    undefined = [e.label for e in current if not (e.definition or "").strip()]
+    undefined = [e.label for e in current if not is_definition(e.definition)]
     return QualityScore(
         total=len(current),
         defined=len(current) - len(undefined),

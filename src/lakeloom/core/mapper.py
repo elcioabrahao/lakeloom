@@ -16,16 +16,32 @@ order. Every operation records the rule IDs that produced it and the evidence be
 ``R-ENUM``              low-cardinality string column -> ``allowed_values`` (or child
                         concepts when ``enum_as_children``)
 ``R-TAGS``              tags -> evidence only, never concepts
+``R-COLTERM``           with ``column_terms``: each distinct business column name (not a
+                        primary or foreign key anywhere, no ``_id``/``_key`` suffix) ->
+                        ``AddConcept`` of its own; the realization pass ties its columns
+                        to it (core/dedupe)
+``R-VOCAB``             a row of an operator-declared vocabulary table -> ``AddConcept``
+                        named after its label, under its parent code's concept (the
+                        declared hierarchy, one parent each) or the table's concept
+``R-ABBREV``            abbreviated table or column name -> expanded ``display_name``, raw name as
+                        a synonym; the concept name is unchanged (core/abbreviations)
 ======================  =========================================================
 
 Order: tables sorted by full name; per table the concept, its attributes (column order),
-enum child concepts, relations, then axioms.
+enum child concepts, relations, axioms, then vocabulary rows (parents first); column terms
+last, sorted by name.
 """
 
 import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from lakeloom.core.abbreviations import expand_label
+from lakeloom.core.definitions import (
+    column_placeholder_definition,
+    placeholder_definition,
+    value_placeholder_definition,
+)
 from lakeloom.core.model_policy import MappingPolicy
 from lakeloom.core.operations import (
     MAX_EVIDENCE,
@@ -36,7 +52,13 @@ from lakeloom.core.operations import (
     Evidence,
     ProposalOperation,
 )
-from lakeloom.sources.models import ColumnInfo, ColumnProfile, Constraint, TableDescription
+from lakeloom.sources.models import (
+    ColumnInfo,
+    ColumnProfile,
+    Constraint,
+    TableDescription,
+    VocabularyValues,
+)
 from lakeloom.state.scans import ScannedTable, ScanRecord
 from lakeloom.untrusted import UntrustedText
 
@@ -45,6 +67,7 @@ __all__ = ["MappingResult", "map_scan", "pascal_name", "singularize"]
 _SPLIT = re.compile(r"[^A-Za-z0-9]+")
 _STRING_TYPES = {"string", "varchar", "char"}
 _MAX_NAME = 128
+_MAX_LABEL = 256  # AddConcept.display_name
 _SOURCE = "lakeloom:mapper"
 # Room for the truncation flags the operation validator may append (description, rationale).
 _EVIDENCE_CAP = MAX_EVIDENCE - 2
@@ -142,11 +165,15 @@ class _Names:
         name, n = wanted, 1
         while name.lower() in self._used:
             n += 1
-            name = f"{wanted}{n}"
+            # Cut before the suffix, so a long name stays within the operation limit.
+            name = f"{wanted[: _MAX_NAME - len(str(n))]}{n}"
         if n > 1:
             self._warnings.append(f"name collision: {what} -> {name!r} (wanted {wanted!r})")
         self._used.add(name.lower())
         return name
+
+    def taken(self, name: str) -> bool:
+        return name.lower() in self._used
 
 
 def _text(value: UntrustedText | None) -> UntrustedText | None:
@@ -181,10 +208,81 @@ def map_scan(record: ScanRecord, policy: MappingPolicy) -> MappingResult:
         concept_of[full] = names.claim(_concept_name(scanned.ref.name, policy), f"table {full}")
         by_schema_name.setdefault(f"{scanned.ref.schema_}.{scanned.ref.name}", concept_of[full])
 
+    column_terms = _column_terms(tables, policy, names, warnings) if policy.column_terms else []
+
     ops: list[ProposalOperation] = []
     for scanned, desc in tables:
         ops.extend(_map_table(scanned, desc, concept_of, by_schema_name, policy, names, warnings))
+    ops.extend(column_terms)
     return MappingResult(operations=ops, warnings=sorted(set(warnings)))
+
+
+def _column_terms(
+    tables: list[tuple[ScannedTable, TableDescription]],
+    policy: MappingPolicy,
+    names: _Names,
+    warnings: list[str],
+) -> list[AddConcept]:
+    """One term per distinct business column name across the scan (R-COLTERM).
+
+    Keys are left out: a column that is a primary or foreign key in any table, or whose name
+    ends in ``_id``/``_key``. Names are claimed before the tables' enum children; a name a
+    table concept already has is skipped with a warning (the table concept covers it).
+    """
+    keys: set[str] = set()
+    found: dict[str, list[tuple[str, ColumnInfo]]] = {}
+    for scanned, desc in tables:
+        for constraint in desc.constraints:
+            if constraint.kind in ("primary_key", "foreign_key"):
+                keys.update(c.lower() for c in constraint.columns)
+        for column in sorted(desc.columns, key=lambda c: c.position):
+            found.setdefault(column.name.lower(), []).append((scanned.ref.full_name, column))
+    out: list[AddConcept] = []
+    for key in sorted(found):
+        if key in keys or _KEY_SUFFIX.search(key):
+            continue
+        places = found[key]
+        raw = places[0][1].name
+        wanted = _valid_name(_pascal(_words(raw)), "Term")
+        if names.taken(wanted):
+            warnings.append(f"column term {wanted} skipped: a concept of the scan has that name")
+            continue
+        name = names.claim(wanted, f"column {raw}")
+        room = _EVIDENCE_CAP - 1
+        if len(places) > room:
+            warnings.append(
+                f"column term {name}: {len(places)} columns, only the first {room} are recorded "
+                "and realized"
+            )
+        evidence = [
+            Evidence(kind="column", ref=f"{full}.{column.name}", detail=column.data_type)
+            for full, column in places[:room]
+        ]
+        commented = next(((full, column) for full, column in places if _text(column.comment)), None)
+        rules = ["R-COLTERM"]
+        if commented is not None:
+            full, column = commented
+            rules.append("R-COMMENT")
+            evidence.append(Evidence(kind="comment", ref=f"{full}.{column.name}"))
+            description = column.comment
+        else:
+            rules.append("R-DESC-DEFAULT")
+            description = UntrustedText(text=column_placeholder_definition(raw), source=_SOURCE)
+        label = expand_label(raw, policy.abbreviations)
+        if label:
+            rules.append("R-ABBREV")
+        out.append(
+            AddConcept(
+                op="add_concept",
+                name=name,
+                display_name=label,
+                synonyms=[raw] if label else [],
+                description=description,
+                rule_ids=rules,
+                evidence=evidence,
+            )
+        )
+    return sorted(out, key=lambda op: op.name)
 
 
 def _map_table(
@@ -207,14 +305,23 @@ def _map_table(
         evidence.append(Evidence(kind="comment", ref=full))
         description = comment
     else:
-        description = UntrustedText(text=f"Concept derived from table {full}.", source=_SOURCE)
+        description = UntrustedText(text=placeholder_definition(full), source=_SOURCE)
     if desc.tags:
         rules.append("R-TAGS")
         evidence += _tag_evidence(desc.tags, full)
+    label = expand_label(
+        scanned.ref.name,
+        policy.abbreviations,
+        singular=policy.concept_naming == "singular_pascal",
+    )
+    if label:
+        rules.append("R-ABBREV")
     out.append(
         AddConcept(
             op="add_concept",
             name=concept,
+            display_name=label,
+            synonyms=[scanned.ref.name] if label else [],
             description=description,
             rule_ids=rules,
             evidence=_capped(evidence),
@@ -259,6 +366,75 @@ def _map_table(
 
     if pk_columns:
         out.append(_pk_axiom(full, concept, pk_columns, attr_names))
+    if scanned.vocabulary is not None:
+        out.extend(_vocabulary_terms(full, concept, scanned.vocabulary, names, warnings))
+    return out
+
+
+def _vocabulary_terms(
+    full: str, concept: str, values: VocabularyValues, names: _Names, warnings: list[str]
+) -> list[AddConcept]:
+    """One term per vocabulary row (R-VOCAB), parents before children.
+
+    A glossary term has one parent: a code with several takes the smallest parent code, and
+    a parent cycle is cut. Codes without a parent hang under the table's concept.
+    """
+    index = {code: i for i, (code, _) in enumerate(values.rows)}
+    candidates: dict[str, list[str]] = {}
+    for child, parent in values.parents:
+        if child in index and parent in index and child != parent:
+            candidates.setdefault(child, []).append(parent)
+    parent_of = {child: sorted(ps)[0] for child, ps in candidates.items()}
+    extra = sum(1 for ps in candidates.values() if len(set(ps)) > 1)
+    if extra:
+        warnings.append(
+            f"vocabulary {full}: {extra} value(s) have more than one parent; "
+            "each keeps the smallest parent code (a glossary term has one parent)"
+        )
+    cut = 0
+    for code, _ in values.rows:
+        on_path: set[str] = set()
+        node = code
+        while node in parent_of and node not in on_path:
+            on_path.add(node)
+            node = parent_of[node]
+        if node in on_path:
+            del parent_of[node]
+            cut += 1
+    if cut:
+        warnings.append(f"vocabulary {full}: {cut} parent cycle(s) cut")
+
+    depth: dict[str, int] = {}
+
+    def level(code: str) -> int:
+        if code not in depth:
+            depth[code] = 0 if code not in parent_of else level(parent_of[code]) + 1
+        return depth[code]
+
+    ordered = sorted(values.rows, key=lambda row: (level(row[0]), index[row[0]]))
+    name_of: dict[str, str] = {}
+    out: list[AddConcept] = []
+    ref = f"{full}.{values.label_column}"
+    for code, label in ordered:
+        wanted = _valid_name(_pascal(_words(label)), "Value")
+        name = names.claim(wanted, f"vocabulary value {code} of {full}")
+        name_of[code] = name
+        # A repeated label names its code, so the model keeps one concept per label.
+        suffix = "" if name == wanted else f" ({code})"
+        shown = label[: _MAX_LABEL - len(suffix)] + suffix
+        out.append(
+            AddConcept(
+                op="add_concept",
+                name=name,
+                display_name=shown,
+                parent=name_of[parent_of[code]] if code in parent_of else concept,
+                description=UntrustedText(
+                    text=value_placeholder_definition(code, full), source=_SOURCE
+                ),
+                rule_ids=["R-VOCAB", "R-DESC-DEFAULT"],
+                evidence=[Evidence(kind="column", ref=ref, detail=f"{values.code_column}={code}")],
+            )
+        )
     return out
 
 

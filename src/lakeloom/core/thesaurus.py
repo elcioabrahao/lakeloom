@@ -18,6 +18,8 @@ from enum import StrEnum
 from rdflib import Graph, URIRef
 from rdflib.namespace import SKOS
 
+from lakeloom.core.definitions import is_definition
+
 __all__ = [
     "IssueLevel",
     "RelatedSuggestion",
@@ -215,7 +217,7 @@ def validate_ansi_z39(graph: Graph) -> ThesaurusReport:
     report.total_concepts = len(concepts)
 
     for c in concepts:
-        if any(True for _ in graph.objects(c, SKOS.definition)):
+        if any(is_definition(str(d)) for d in graph.objects(c, SKOS.definition)):
             report.concepts_with_definition += 1
         if any(True for _ in graph.objects(c, SKOS.scopeNote)):
             report.concepts_with_scope_note += 1
