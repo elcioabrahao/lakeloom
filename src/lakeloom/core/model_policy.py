@@ -11,6 +11,8 @@ Operators tune the mapping of a model through the ``models:`` section of the YAM
           concept_naming: singular_pascal
           attribute_naming: camel
           datatype_map: {money: xsd:decimal}   # merged over DEFAULT_DATATYPES
+          abbreviations: {wlb: wellbore}       # merged over GENERIC_ABBREVIATIONS (labels)
+          column_terms: false                  # true: business columns become terms too
 
         access:
           propose_groups: [stewards]   # who may create or extend proposals (NFR-SEC-07)
@@ -35,6 +37,7 @@ from typing import Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from lakeloom.core.abbreviations import GENERIC_ABBREVIATIONS
 from lakeloom.core.callers import Actor, Caller
 from lakeloom.errors import LakeloomError
 
@@ -99,6 +102,8 @@ class MappingPolicy(_Strict):
     concept_naming: Literal["singular_pascal", "pascal", "as_is"] = "singular_pascal"
     attribute_naming: Literal["as_is", "camel"] = "as_is"
     datatype_map: dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_DATATYPES))
+    abbreviations: dict[str, str] = Field(default_factory=lambda: dict(GENERIC_ABBREVIATIONS))
+    column_terms: bool = False
 
     @field_validator("datatype_map")
     @classmethod
@@ -115,6 +120,8 @@ class _MappingSettings(_Strict):
     concept_naming: Literal["singular_pascal", "pascal", "as_is"] = "singular_pascal"
     attribute_naming: Literal["as_is", "camel"] = "as_is"
     datatype_map: dict[str, str] = {}
+    abbreviations: dict[str, str] = {}
+    column_terms: bool = False
 
     @field_validator("datatype_map")
     @classmethod
@@ -122,6 +129,16 @@ class _MappingSettings(_Strict):
         for key, mapped in value.items():
             if not _is_xsd(mapped):
                 raise ValueError(f"datatype_map[{key!r}] must look like 'xsd:name', got {mapped!r}")
+        return value
+
+    @field_validator("abbreviations")
+    @classmethod
+    def _abbreviations(cls, value: dict[str, str]) -> dict[str, str]:
+        for key, full in value.items():
+            if not re.fullmatch(r"[A-Za-z0-9]{1,32}", key):
+                raise ValueError(f"abbreviation {key!r} must be one word of letters and digits")
+            if not full.strip() or len(full) > 128:
+                raise ValueError(f"expansion of {key!r} must be 1 to 128 characters")
         return value
 
 
@@ -162,6 +179,10 @@ class ModelPolicyEntry(_Strict):
         for key, value in self.mapping.datatype_map.items():
             merged[key.strip().lower()] = value
         settings["datatype_map"] = merged
+        abbreviations = dict(GENERIC_ABBREVIATIONS)
+        for key, full in self.mapping.abbreviations.items():
+            abbreviations[key.lower()] = full.strip()
+        settings["abbreviations"] = abbreviations
         return MappingPolicy(model=self.name, **settings)
 
 
