@@ -2,8 +2,9 @@
 
 Raw outputs are stored under ``<run>/exports/`` exactly as Lakeloom returned them (text
 content for documents; structured content as JSON for reports), next to ``index.json``,
-which lists each file with the tool and arguments that produced it. Scoring reads only
-these files (``replay`` mode re-scores them without calling Lakeloom).
+which lists each file with the tool and arguments that produced it. ``export_model``
+returns a large model in pieces; they are concatenated (``meta.pieces`` counts them).
+Scoring reads only these files (``replay`` mode re-scores them without calling Lakeloom).
 """
 
 import json
@@ -99,8 +100,18 @@ async def pull_exports(
                 payload = json.loads(payload)
             data = json.dumps(payload, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
         else:
-            data = text
-            entry["meta"] = {k: v for k, v in content.items() if k not in ("content",)}
+            data, pieces = text, 1
+            # export_model comes in pieces on a large model: follow next_offset.
+            while spec.tool == "export_model" and content.get("next_offset") is not None:
+                content, text = await client.call_raw(
+                    spec.tool, {**args, "offset": content["next_offset"]}
+                )
+                data += text
+                pieces += 1
+            meta = {k: v for k, v in content.items() if k not in ("content", "offset")}
+            if spec.tool == "export_model":
+                meta["pieces"] = pieces
+            entry["meta"] = meta
         (folder / spec.filename).write_text(data, encoding="utf-8")
         index.append(entry)
     shapes = await client.read_resource(f"lakeloom://models/{model}/shapes.ttl")
