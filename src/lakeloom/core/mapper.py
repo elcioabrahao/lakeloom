@@ -16,6 +16,8 @@ order. Every operation records the rule IDs that produced it and the evidence be
 ``R-ENUM``              low-cardinality string column -> ``allowed_values`` (or child
                         concepts when ``enum_as_children``)
 ``R-TAGS``              tags -> evidence only, never concepts
+``R-ABBREV``            abbreviated table name -> expanded ``display_name``, raw name as
+                        a synonym; the concept name is unchanged (core/abbreviations)
 ======================  =========================================================
 
 Order: tables sorted by full name; per table the concept, its attributes (column order),
@@ -26,6 +28,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from lakeloom.core.abbreviations import expand_label
 from lakeloom.core.model_policy import MappingPolicy
 from lakeloom.core.operations import (
     MAX_EVIDENCE,
@@ -211,10 +214,19 @@ def _map_table(
     if desc.tags:
         rules.append("R-TAGS")
         evidence += _tag_evidence(desc.tags, full)
+    label = expand_label(
+        scanned.ref.name,
+        policy.abbreviations,
+        singular=policy.concept_naming == "singular_pascal",
+    )
+    if label:
+        rules.append("R-ABBREV")
     out.append(
         AddConcept(
             op="add_concept",
             name=concept,
+            display_name=label,
+            synonyms=[scanned.ref.name] if label else [],
             description=description,
             rule_ids=rules,
             evidence=_capped(evidence),
