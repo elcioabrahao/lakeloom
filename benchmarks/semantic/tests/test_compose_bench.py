@@ -47,7 +47,10 @@ def test_fr_ben_30_overlay_mounts_lake_read_only_and_swaps_sources() -> None:
     # The base file mounts its sources at the same target, so the overlay replaces it.
     base = _yaml("docker-compose.yml")["services"]["lakeloom"]["volumes"]
     assert "./lakeloom-sources.yaml:/etc/lakeloom/sources.yaml:ro" in base
-    assert services["lakeloom"]["environment"]["LAKELOOM_PROFILE_SAMPLES"] == "true"
+    env = services["lakeloom"]["environment"]
+    assert env["LAKELOOM_PROFILE_SAMPLES"] == "true"
+    # One proposal part per catalog: relations across parts cannot be approved (ADR 0019 B2).
+    assert int(env["LAKELOOM_MAX_PROPOSAL_OPS"]) >= 2000
 
 
 def test_fr_ben_30_npd_db_is_throwaway_and_never_started_by_up() -> None:

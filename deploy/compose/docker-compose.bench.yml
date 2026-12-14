@@ -9,6 +9,7 @@
 #   file:///bench-lake/... is readable by both and no storage_root_map is needed;
 # - swaps Lakeloom's sources file for lakeloom-sources.bench.yaml, which keeps every fixture
 #   source (the contract tests still pass on this stack) and adds the bench sources;
+# - raises LAKELOOM_MAX_PROPOSAL_OPS so a whole catalog is one proposal part (see below);
 # - turns on profile samples (NFR-BEN-04). Lakeloom has no per-source samples switch, so
 #   this is stack-wide; sensitive-tag globs (PII.*) still withhold values. Both bench
 #   datasets are public or synthetic, and so is the fixture lake;
@@ -30,6 +31,12 @@ services:
   lakeloom:
     environment:
       LAKELOOM_PROFILE_SAMPLES: "true"
+      # One proposal part per catalog. With the default (50 operations) a large scan is
+      # split into parts whose foreign-key relations point at concepts proposed in a later
+      # part, and approving the first part fails in OpenMetadata ("Entity not found:
+      # glossaryTerm"). That is a Lakeloom finding (ADR 0019, B2); the bench works around
+      # it with this operator setting instead of changing product code.
+      LAKELOOM_MAX_PROPOSAL_OPS: "5000"
     volumes:
       - ../../.bench-data/lake:/bench-lake:ro
       # Same target as the base file's mount, so this one replaces it.

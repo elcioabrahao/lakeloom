@@ -1,0 +1,13 @@
+# Full profile: both datasets, all levels, both modes (spec §9). Agent settings default to
+# anthropic/claude-haiku-5.5 through OpenRouter (see profiles.py); override them here.
+name: full
+description: OMOP and NPD at L0-L3, deterministic and agent modes
+datasets:
+  omop:
+    levels: [L0, L1, L2, L3]
+  npd:
+    levels: [L0, L1, L2, L3]
+modes: [deterministic, agent]
+repetitions:
+  deterministic: 1
+  agent: 3

@@ -84,13 +84,15 @@ dev = [
     "types-pyyaml>=6.0.12.20261113",
 ]
 # Semantic benchmark (benchmarks/semantic, NFR-BEN-08): `uv sync --group bench`. Never in the
-# runtime dependencies, the image or the wheel. claude-agent-sdk joins with milestone B4.
+# runtime dependencies, the image or the wheel.
 bench = [
     "lakeloom-bench",
+    "claude-agent-sdk>=0.1",
     "deltalake>=1.6.6",
     "jsonschema>=4.26.0",
     "pyarrow>=26.0.1",
     "psycopg[binary]>=3.3.10",
+    "pyshacl>=0.40.2",
     "scipy>=1.18.1",
     "sqlglot>=30.40.0",
 ]
@@ -111,6 +113,9 @@ select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "RUF"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
 "benchmarks/semantic/tests/**" = ["S101"]
+# A CLI tool writing its own run folder between MCP calls; no event loop to protect.
+"benchmarks/semantic/lakeloom_bench/runner/**" = ["ASYNC240"]
+"benchmarks/semantic/lakeloom_bench/score/judge.py" = ["ASYNC240"]
 # Identifiers go through quote_ident and values through driver binding (ADR 0018).
 "src/lakeloom/sources/snowflake.py" = ["S608"]
 

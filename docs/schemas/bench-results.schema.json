@@ -1,0 +1,210 @@
+{
+  "$defs": {
+    "Aggregate": {
+      "additionalProperties": false,
+      "description": "Mean and standard deviation of one numeric metric across repetitions (FR-BEN-19).",
+      "properties": {
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "mean": {
+          "title": "Mean",
+          "type": "number"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "mode": {
+          "title": "Mode",
+          "type": "string"
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "std": {
+          "title": "Std",
+          "type": "number"
+        },
+        "track": {
+          "title": "Track",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset",
+        "level",
+        "mode",
+        "track",
+        "metric",
+        "n",
+        "mean",
+        "std"
+      ],
+      "title": "Aggregate",
+      "type": "object"
+    },
+    "RunResult": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "level": {
+          "title": "Level",
+          "type": "string"
+        },
+        "mode": {
+          "title": "Mode",
+          "type": "string"
+        },
+        "operational": {
+          "additionalProperties": true,
+          "title": "Operational",
+          "type": "object"
+        },
+        "release": {
+          "additionalProperties": true,
+          "title": "Release",
+          "type": "object"
+        },
+        "repetition": {
+          "title": "Repetition",
+          "type": "integer"
+        },
+        "run": {
+          "title": "Run",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "stopped_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stopped At"
+        },
+        "tracks": {
+          "additionalProperties": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Tracks",
+          "type": "object"
+        }
+      },
+      "required": [
+        "run",
+        "dataset",
+        "level",
+        "mode",
+        "repetition",
+        "status",
+        "tracks",
+        "release",
+        "operational"
+      ],
+      "title": "RunResult",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/elcioabrahao/lakeloom/docs/schemas/bench-results.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aggregates": {
+      "items": {
+        "$ref": "#/$defs/Aggregate"
+      },
+      "title": "Aggregates",
+      "type": "array"
+    },
+    "gold_versions": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Gold Versions",
+      "type": "object"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Profile"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/$defs/RunResult"
+      },
+      "title": "Runs",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "scorer_version": {
+      "default": "1",
+      "title": "Scorer Version",
+      "type": "string"
+    },
+    "session": {
+      "title": "Session",
+      "type": "string"
+    }
+  },
+  "required": [
+    "gold_versions",
+    "session",
+    "profile",
+    "notes",
+    "runs",
+    "aggregates"
+  ],
+  "title": "ResultsFile",
+  "type": "object"
+}

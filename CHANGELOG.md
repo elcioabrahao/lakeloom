@@ -25,6 +25,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lakeloom-bench gold omop` builds the OMOP reference model (a schema track and a value
   track), with the JSON Schema in `docs/schemas/bench-gold.schema.json`. A leakage guard
   stops the load if reference content would reach the metadata.
+- Semantic benchmark, milestone B2 (ADR 0019): `lakeloom-bench run` (deterministic mode),
+  `score`, `report`, `all --profile quick` and `clean`. Runs Lakeloom over the loaded
+  catalogs as the dev agent, approves as the dev reviewer, releases and exports everything.
+  Every stage is scored against the gold: strict and relaxed alignment, metrics for
+  stages 1-6, and operational figures. The scores are written to `results.json` (schema
+  in `docs/schemas/bench-results.schema.json`) and `report.md`. The quick profile takes
+  about a minute.
+- Semantic benchmark, milestone B3 (ADR 0019): NPD Benchmark support.
+  - `load npd` stages the PostgreSQL dump through the throwaway `npd-db` container and
+    checks every level's row counts against the source.
+  - `gold npd` builds the reference from the NPD ontology and R2RML mappings, with the SQL
+    views resolved by sqlglot and the unresolvable mappings listed.
+  - New metric: query-vocabulary coverage (FR-BEN-21).
+  - The runner proposes large catalogs in foreign-key-ordered batches.
+- Semantic benchmark, milestone B4 (ADR 0019): agent mode.
+  - An `AgentDriver` on the Claude Agent SDK, for any Anthropic-compatible endpoint
+    (OpenRouter by default, LM Studio, Anthropic).
+  - A token-renewing loopback proxy to Lakeloom's MCP; the dev reviewer approves
+    submissions while the agent works.
+  - Cost and time budgets, a versioned system prompt and the `agent` profile (OMOP L2,
+    3 repetitions).
+  - A transcript leakage check, and agent figures (turns, tokens, cost, tool calls) in
+    the report.
+- Semantic benchmark, milestone B5 (ADR 0019): findings, regression and CI.
+  - `lakeloom-bench findings`: misses and false positives classified by root cause,
+    grouped, ranked by F1 gain and linked to a Lakeloom component. Writes
+    `docs/backlog/bench-findings-<date>.md`.
+  - `compare`, which checks scorer and gold versions.
+  - `baseline promote` / `baseline check`: a deterministic strict-F1 gate with a
+    tolerance of 0.02. Baselines are committed for OMOP and NPD.
+  - The `Semantic benchmark` workflow: manual, or nightly with `BENCH_NIGHTLY`.
+- Semantic benchmark, milestone B6 (ADR 0019): `lakeloom-bench judge`, an optional LLM
+  judge that rates predicted definitions against the reference (1-5, cached, labelled
+  "LLM-judged", never gating). Ontop query answering and a Synthea scale-up are deferred.
 - `lakeloom.devtools`: the Unity Catalog and OpenMetadata seeding logic of
   `scripts/seed_uc_fixture.py` and `scripts/seed_om_fixture.py`, as reusable functions for
   any catalog, schema and table list. The OpenMetadata seeder now also handles foreign-key

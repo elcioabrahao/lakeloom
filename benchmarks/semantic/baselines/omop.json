@@ -1,0 +1,120 @@
+{
+ "dataset": "omop",
+ "gold_version": "omop-1",
+ "levels": {
+  "L0": {
+   "schema": {
+    "1_vocabulary.terms_relaxed.f1": 0.2083,
+    "1_vocabulary.terms_strict.f1": 0.2083,
+    "2_map.column_mappings_relaxed.f1": 0.0,
+    "2_map.column_mappings_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "5_ontology.classes_relaxed.f1": 1.0,
+    "5_ontology.classes_strict.f1": 1.0,
+    "5_ontology.datatype_properties_relaxed.f1": 0.7451,
+    "5_ontology.datatype_properties_strict.f1": 0.7451,
+    "5_ontology.object_properties_relaxed.f1": 0.0,
+    "5_ontology.object_properties_strict.f1": 0.0
+   },
+   "value": {
+    "1_vocabulary.terms_relaxed.f1": 0.0,
+    "1_vocabulary.terms_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "4_thesaurus.related_relaxed.f1": 0.0,
+    "4_thesaurus.related_strict.f1": 0.0,
+    "4_thesaurus.synonyms_relaxed.f1": 0.0,
+    "4_thesaurus.synonyms_strict.f1": 0.0
+   }
+  },
+  "L1": {
+   "schema": {
+    "1_vocabulary.terms_relaxed.f1": 0.2083,
+    "1_vocabulary.terms_strict.f1": 0.2083,
+    "2_map.column_mappings_relaxed.f1": 0.0,
+    "2_map.column_mappings_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "5_ontology.classes_relaxed.f1": 1.0,
+    "5_ontology.classes_strict.f1": 1.0,
+    "5_ontology.datatype_properties_relaxed.f1": 0.7451,
+    "5_ontology.datatype_properties_strict.f1": 0.7451,
+    "5_ontology.object_properties_relaxed.f1": 0.8768,
+    "5_ontology.object_properties_strict.f1": 0.8768
+   },
+   "value": {
+    "1_vocabulary.terms_relaxed.f1": 0.0,
+    "1_vocabulary.terms_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "4_thesaurus.related_relaxed.f1": 0.0,
+    "4_thesaurus.related_strict.f1": 0.0,
+    "4_thesaurus.synonyms_relaxed.f1": 0.0,
+    "4_thesaurus.synonyms_strict.f1": 0.0
+   }
+  },
+  "L2": {
+   "schema": {
+    "1_vocabulary.terms_relaxed.f1": 0.2083,
+    "1_vocabulary.terms_strict.f1": 0.2083,
+    "2_map.column_mappings_relaxed.f1": 0.0,
+    "2_map.column_mappings_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "5_ontology.classes_relaxed.f1": 1.0,
+    "5_ontology.classes_strict.f1": 1.0,
+    "5_ontology.datatype_properties_relaxed.f1": 0.7451,
+    "5_ontology.datatype_properties_strict.f1": 0.7451,
+    "5_ontology.object_properties_relaxed.f1": 0.8768,
+    "5_ontology.object_properties_strict.f1": 0.8768
+   },
+   "value": {
+    "1_vocabulary.terms_relaxed.f1": 0.0,
+    "1_vocabulary.terms_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "4_thesaurus.related_relaxed.f1": 0.0,
+    "4_thesaurus.related_strict.f1": 0.0,
+    "4_thesaurus.synonyms_relaxed.f1": 0.0,
+    "4_thesaurus.synonyms_strict.f1": 0.0
+   }
+  },
+  "L3": {
+   "schema": {
+    "1_vocabulary.terms_relaxed.f1": 0.2083,
+    "1_vocabulary.terms_strict.f1": 0.2083,
+    "2_map.column_mappings_relaxed.f1": 0.0,
+    "2_map.column_mappings_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "5_ontology.classes_relaxed.f1": 1.0,
+    "5_ontology.classes_strict.f1": 1.0,
+    "5_ontology.datatype_properties_relaxed.f1": 0.7451,
+    "5_ontology.datatype_properties_strict.f1": 0.7451,
+    "5_ontology.object_properties_relaxed.f1": 0.8768,
+    "5_ontology.object_properties_strict.f1": 0.8768
+   },
+   "value": {
+    "1_vocabulary.terms_relaxed.f1": 0.0,
+    "1_vocabulary.terms_strict.f1": 0.0,
+    "3_taxonomy.edges_ancestor_relaxed.f1": 0.0,
+    "3_taxonomy.edges_relaxed.f1": 0.0,
+    "3_taxonomy.edges_strict.f1": 0.0,
+    "4_thesaurus.related_relaxed.f1": 0.0,
+    "4_thesaurus.related_strict.f1": 0.0,
+    "4_thesaurus.synonyms_relaxed.f1": 0.0,
+    "4_thesaurus.synonyms_strict.f1": 0.0
+   }
+  }
+ },
+ "scorer_version": "1",
+ "session": "20261213-201251-adhoc"
+}
