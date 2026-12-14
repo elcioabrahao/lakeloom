@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `get_scan` tool: reads a stored scan record a page of tables at a time, or only the
+  named tables (scope `lakeloom:read`, read-only). On a large source the record that
+  `scan_lake_source` returns runs to hundreds of kilobytes, more than many agents take in
+  one tool result. `scan_lake_source` is unchanged and its description points at
+  `get_scan`. Found by the semantic benchmark (ADR 0019, finding 6).
+
 - Semantic benchmark, milestone B0 (ADR 0019): `benchmarks/semantic` with
   `lakeloom-bench fetch`, which downloads the pinned OMOP GiBleed and NPD Benchmark files
   and verifies them by SHA-256; the `bench` dependency group; and the compose overlay

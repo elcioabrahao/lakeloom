@@ -447,3 +447,53 @@ async def test_nfr_sec_14_hostile_names_inert_in_markdown(
         assert_inert(text(result))
     assert structured(tables)["items"][0]["name"] == HOSTILE_NAME  # data kept verbatim
     assert structured(described)["version"]["version"] == 3
+
+
+async def test_get_scan_reads_a_stored_scan_in_pages(make_deps: DepsFactory, kit: AuthKit) -> None:
+    """Benchmark finding 6: a large scan is read back a few tables at a time."""
+    deps = make_deps(sources={"fixture_delta": delta_source()})
+    await upgrade(deps.engine)
+    async with mcp_session(
+        create_server_app(deps), kit.token(scope=RW), client_name="pytest-agent"
+    ) as session:
+        scan = structured(await session.call_tool("scan_lake_source", {"source": "fixture_delta"}))
+        scan_id = scan["scan_id"]
+        first = await session.call_tool("get_scan", {"scan_id": scan_id, "limit": 3})
+        page1 = structured(first)
+        second = structured(
+            await session.call_tool(
+                "get_scan", {"scan_id": scan_id, "limit": 3, "cursor": page1["next_cursor"]}
+            )
+        )
+        picked = structured(
+            await session.call_tool("get_scan", {"scan_id": scan_id, "tables": ["orders"]})
+        )
+        ghost = await session.call_tool("get_scan", {"scan_id": scan_id, "tables": ["ghost"]})
+        missing = await session.call_tool("get_scan", {"scan_id": "scan_nope"})
+
+    assert first.is_error is not True, first
+    assert (page1["scan_id"], page1["source"], page1["status"]) == (
+        scan_id,
+        "fixture_delta",
+        "completed",
+    )
+    assert page1["total_tables"] == 4
+    names = [t["ref"]["name"] for t in page1["tables"] + second["tables"]]
+    assert names == [t["ref"]["name"] for t in scan["record"]["tables"]]
+    assert len(page1["tables"]) == 3 and second["next_cursor"] is None
+    assert page1["tables"][0] == scan["record"]["tables"][0]
+    assert "orders" in text(first) and str(page1["next_cursor"]) in text(first)
+    assert [t["ref"]["name"] for t in picked["tables"]] == ["orders"]
+    assert picked["next_cursor"] is None
+    assert ghost.is_error is True
+    assert structured(ghost)["error"]["code"] == "not_found"
+    assert "orders" in structured(ghost)["error"]["hint"]
+    assert structured(missing)["error"]["code"] == "not_found"
+
+
+async def test_get_scan_is_read_only(make_deps: DepsFactory) -> None:
+    tools = {t.name: t for t in await create_mcp(make_deps()).list_tools()}
+    ann = tools["get_scan"].annotations
+    assert ann is not None and ann.read_only_hint is True and ann.idempotent_hint is True
+    assert "lakeloom:read" in (tools["get_scan"].description or "")
+    assert "get_scan" in (tools["scan_lake_source"].description or "")
