@@ -79,7 +79,17 @@ def test_long_repeated_labels_still_make_valid_distinct_names() -> None:
     names = [t.name for t in terms]
     assert len(set(names)) == 3
     assert all(len(n) <= 128 for n in names)
-    assert all(t.display_name == label for t in terms)
+    # The first keeps the label; the repeats name their code, so labels stay unique.
+    assert [t.display_name for t in terms] == [label, f"{label} (2)", f"{label} (3)"]
+
+
+def test_a_repeated_label_names_its_code() -> None:
+    rows = [("1118088", "Celecoxib"), ("44923712", "Celecoxib")]
+    terms = values(map_scan(record(vocabulary_table("drug", rows)), POLICY).operations)
+    assert [(t.name, t.display_name) for t in terms] == [
+        ("Celecoxib", "Celecoxib"),
+        ("Celecoxib2", "Celecoxib (44923712)"),
+    ]
 
 
 async def test_second_pass_drops_values_that_exist_and_keeps_new_children() -> None:

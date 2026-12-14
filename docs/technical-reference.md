@@ -192,6 +192,8 @@ the operator declares are read.
   `validation_error`, and the scan still describes the table.
 - A glossary term has one parent, so a code with several parents keeps the smallest parent
   code, and parent cycles are cut, with a warning in both cases.
+- A label that repeats under another code keeps the label on its first value; the
+  others show their code, for example `Celecoxib (44923712)`, so labels stay unique.
 - On the second `propose_from_scan`, values that are already terms are dropped.
 
 Unity Catalog OSS keeps its state inside its container, so recreating the container drops

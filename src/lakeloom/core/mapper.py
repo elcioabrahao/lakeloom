@@ -418,11 +418,13 @@ def _vocabulary_terms(
         wanted = _valid_name(_pascal(_words(label)), "Value")
         name = names.claim(wanted, f"vocabulary value {code} of {full}")
         name_of[code] = name
+        # A repeated label names its code, so the model keeps one concept per label.
+        shown = label if name == wanted else f"{label} ({code})"
         out.append(
             AddConcept(
                 op="add_concept",
                 name=name,
-                display_name=label,
+                display_name=shown,
                 parent=name_of[parent_of[code]] if code in parent_of else concept,
                 description=UntrustedText(
                     text=value_placeholder_definition(code, full), source=_SOURCE
