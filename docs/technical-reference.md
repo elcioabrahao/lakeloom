@@ -151,7 +151,9 @@ dev stack reuses OM's `ingestion-bot` token, which can write.
 MCP tools: `list_sources`, `list_tables` (paginated with `cursor`/`limit`) and
 `describe_table` need scope `lakeloom:read` and are read-only; `scan_lake_source` needs
 `lakeloom:propose` and writes a scan record (tables, versions, OpenMetadata matches and
-optional profiles). The same operations are on the CLI for operators:
+optional profiles). `get_scan` (scope `lakeloom:read`, read-only) reads a stored scan
+back a page of tables at a time (`tables`, `cursor`, `limit`), which keeps a large
+scan out of a single tool result. The same operations are on the CLI for operators:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml exec lakeloom lakeloom sources

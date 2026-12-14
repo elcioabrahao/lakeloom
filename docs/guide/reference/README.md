@@ -38,6 +38,7 @@ Legend:
 | `list_tables` | read | R | The tables of a source (paginated) |
 | `describe_table` | read | R | Columns, keys, comments and version of one table |
 | `scan_lake_source` | propose | W | Records a scan (optionally with profiles). It writes a scan record, not a proposal |
+| `get_scan` | read | R | Reads a stored scan a page of tables at a time, or only the named tables. Use it on large scans instead of the full record |
 
 ### Reading the model
 
