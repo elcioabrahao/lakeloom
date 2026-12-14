@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Abbreviation expansion in labels (mapper rule `R-ABBREV`). When a table name has
+  abbreviations (`order_qty`, NPD's `wlbNsDeg`), the proposed concept gets the expanded
+  words as its `display_name` ("Order Quantity") and the raw name as a synonym. The concept
+  name stays as before, so a model mapped before and after the change keeps its names.
+  - Expansions come from a small generic list (`qty`, `amt`, `dt`, `addr`, `cust`, …) and
+    the model's own `mapping.abbreviations` in the model policy, which wins on the same key.
+  - Words are split on underscores, camelCase and digits.
+  - Found by the semantic benchmark (ADR 0019, `abbreviated_name`).
+
 - Semantic benchmark, milestone B0 (ADR 0019): `benchmarks/semantic` with
   `lakeloom-bench fetch`, which downloads the pinned OMOP GiBleed and NPD Benchmark files
   and verifies them by SHA-256; the `bench` dependency group; and the compose overlay
