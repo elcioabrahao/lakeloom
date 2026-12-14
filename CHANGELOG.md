@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `export_model` now returns a large model in pieces of at most `max_chars` characters
+  (default and maximum 400,000), with `offset`, `next_offset` and `chars`. `bytes` and
+  `sha256` still describe the whole document, so a reassembly can be checked. Before,
+  NPD's JSON-LD export (1.09 MB) came as one MCP message, larger than the 1 MiB per event
+  that the MCP Python SDK's client accepts, so an agent with the default client could not
+  read it. Models under 400,000 characters come in one piece as before. Found by the
+  semantic benchmark (ADR 0019, finding 4).
+
 - `propose_add_concepts` failed for a term without a `definition` (OpenMetadata 2.1.0-rc1:
   400 `query param description must not be null`), although `definition` is optional. The
   term is now created with an empty description. Found by Textloom's contract tests.

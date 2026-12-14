@@ -250,7 +250,10 @@ storage URI of a configured source; add a column name to get one column. `format
 or `jsonld`. Every response carries a `token_estimate` (about one token per four characters);
 `max_tokens` cuts the content at section (or column) boundaries and sets `truncated: true`.
 Descriptions and definitions come from OpenMetadata and the lake: they are shown as quoted
-blocks and flagged untrusted. An `export_model` result above 8 MiB is refused; use the CLI.
+blocks and flagged untrusted. An `export_model` result above 8 MiB is refused; use the CLI. Below that, the
+document comes in pieces of at most `max_chars` characters (default and maximum 400,000),
+so each piece fits one MCP message (the Python SDK's client takes 1 MiB per event): call
+again with `offset` set to `next_offset` until it is null, concatenate, and check `sha256`.
 
 `validate_model` returns Markdown plus the structured report (`model`, `conforms`, `counts`,
 `issues`, `truncated`); `conforms` is false only when an error exists, and at most 200 issues are

@@ -48,7 +48,7 @@ Legend:
 | `explain_concept` | read | R | Definition, synonyms, hierarchy, relations, attributes, mappings and assets. `governance` holds deprecation, successor and notes |
 | `find_assets_for_concept` | read | R | Tables and columns that realize a concept |
 | `get_asset_context` | read | R | Everything about one asset, as Markdown, JSON or JSON-LD |
-| `export_model` | read | R | Turtle, RDF/XML, N-Triples, JSON-LD or SKOS. `latest` includes the governance annotations; `version=` exports a release |
+| `export_model` | read | R | Turtle, RDF/XML, N-Triples, JSON-LD or SKOS. `latest` includes the governance annotations; `version=` exports a release. Large models come in pieces of about 400 thousand characters: follow `next_offset` |
 | `validate_model` | read | R | Structural check, with errors and warnings |
 | `sparql_query` | read | R | Read-only SPARQL over the model's glossary |
 

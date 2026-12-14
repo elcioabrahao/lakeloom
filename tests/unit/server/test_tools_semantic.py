@@ -311,6 +311,37 @@ async def test_export_model_sha256_stable_and_parses(make_deps: DepsFactory, kit
     assert structured(missing)["error"]["code"] == "not_found"
 
 
+async def test_export_model_in_pieces_reassembles_the_document(
+    make_deps: DepsFactory, kit: AuthKit
+) -> None:
+    """Benchmark finding 4: a large export is read in pieces that each fit one MCP message."""
+    app = create_server_app(fake_deps(make_deps))
+    async with mcp_session(app, kit.token()) as session:
+        whole = await session.call_tool("export_model", {"model": "retail"})
+        pieces = [await session.call_tool("export_model", {"model": "retail", "max_chars": 500})]
+        while structured(pieces[-1])["next_offset"] is not None:
+            offset = structured(pieces[-1])["next_offset"]
+            pieces.append(
+                await session.call_tool(
+                    "export_model", {"model": "retail", "max_chars": 500, "offset": offset}
+                )
+            )
+        too_big = await session.call_tool("export_model", {"model": "retail", "max_chars": 0})
+        past_end = await session.call_tool("export_model", {"model": "retail", "offset": 10**9})
+
+    full = structured(whole)
+    assert full["offset"] == 0 and full["next_offset"] is None
+    assert full["chars"] == len(text(whole))
+    assert len(pieces) > 1
+    assert "".join(text(p) for p in pieces) == text(whole)
+    assert all(len(text(p)) <= 500 for p in pieces)
+    assert {structured(p)["sha256"] for p in pieces} == {full["sha256"]}
+    assert {structured(p)["bytes"] for p in pieces} == {full["bytes"]}
+    assert structured(pieces[1])["offset"] == 500
+    assert structured(too_big)["error"]["code"] == "validation_error"
+    assert structured(past_end)["error"]["code"] == "validation_error"
+
+
 async def test_export_model_release_ntriples(
     make_deps: DepsFactory, kit: AuthKit, tmp_path: Path
 ) -> None:
