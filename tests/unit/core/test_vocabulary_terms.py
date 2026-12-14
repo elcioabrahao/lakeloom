@@ -69,6 +69,19 @@ def test_a_parent_cycle_is_cut_with_a_warning() -> None:
     assert any("cycle" in w for w in result.warnings)
 
 
+def test_long_repeated_labels_still_make_valid_distinct_names() -> None:
+    # Live OMOP concept labels can be long and repeat under different codes; the
+    # collision suffix must not push a name past the 128-character limit.
+    label = "Ethinyl Estradiol 0.035 MG / Norethindrone 0.5 MG " * 4
+    rows = [("1", label), ("2", label), ("3", label)]
+    terms = values(map_scan(record(vocabulary_table("drug", rows)), POLICY).operations)
+
+    names = [t.name for t in terms]
+    assert len(set(names)) == 3
+    assert all(len(n) <= 128 for n in names)
+    assert all(t.display_name == label for t in terms)
+
+
 async def test_second_pass_drops_values_that_exist_and_keeps_new_children() -> None:
     turtle = RETAIL + (
         "r:Male a <http://www.w3.org/2004/02/skos/core#Concept> ; "

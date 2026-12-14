@@ -164,7 +164,8 @@ class _Names:
         name, n = wanted, 1
         while name.lower() in self._used:
             n += 1
-            name = f"{wanted}{n}"
+            # Cut before the suffix, so a long name stays within the operation limit.
+            name = f"{wanted[: _MAX_NAME - len(str(n))]}{n}"
         if n > 1:
             self._warnings.append(f"name collision: {what} -> {name!r} (wanted {wanted!r})")
         self._used.add(name.lower())
