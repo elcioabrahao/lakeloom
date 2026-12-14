@@ -67,6 +67,7 @@ __all__ = ["MappingResult", "map_scan", "pascal_name", "singularize"]
 _SPLIT = re.compile(r"[^A-Za-z0-9]+")
 _STRING_TYPES = {"string", "varchar", "char"}
 _MAX_NAME = 128
+_MAX_LABEL = 256  # AddConcept.display_name
 _SOURCE = "lakeloom:mapper"
 # Room for the truncation flags the operation validator may append (description, rationale).
 _EVIDENCE_CAP = MAX_EVIDENCE - 2
@@ -419,7 +420,8 @@ def _vocabulary_terms(
         name = names.claim(wanted, f"vocabulary value {code} of {full}")
         name_of[code] = name
         # A repeated label names its code, so the model keeps one concept per label.
-        shown = label if name == wanted else f"{label} ({code})"
+        suffix = "" if name == wanted else f" ({code})"
+        shown = label[: _MAX_LABEL - len(suffix)] + suffix
         out.append(
             AddConcept(
                 op="add_concept",

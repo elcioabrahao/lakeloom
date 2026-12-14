@@ -72,15 +72,18 @@ def test_a_parent_cycle_is_cut_with_a_warning() -> None:
 def test_long_repeated_labels_still_make_valid_distinct_names() -> None:
     # Live OMOP concept labels can be long and repeat under different codes; the
     # collision suffix must not push a name past the 128-character limit.
-    label = "Ethinyl Estradiol 0.035 MG / Norethindrone 0.5 MG " * 4
+    label = ("Ethinyl Estradiol 0.035 MG / Norethindrone 0.5 MG " * 6)[:255]  # OMOP's limit
     rows = [("1", label), ("2", label), ("3", label)]
     terms = values(map_scan(record(vocabulary_table("drug", rows)), POLICY).operations)
 
     names = [t.name for t in terms]
     assert len(set(names)) == 3
     assert all(len(n) <= 128 for n in names)
-    # The first keeps the label; the repeats name their code, so labels stay unique.
-    assert [t.display_name for t in terms] == [label, f"{label} (2)", f"{label} (3)"]
+    # The first keeps the label; the repeats name their code, cut to fit 256 characters.
+    shown = [t.display_name or "" for t in terms]
+    assert shown[0] == label
+    assert [s[-4:] for s in shown[1:]] == [" (2)", " (3)"]
+    assert all(len(s) <= 256 for s in shown) and len(set(shown)) == 3
 
 
 def test_a_repeated_label_names_its_code() -> None:
