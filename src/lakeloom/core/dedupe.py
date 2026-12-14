@@ -340,6 +340,14 @@ class _Dedupe:
             if best is None or best.score < WARN_MIN:
                 continue
             ref = best.concept
+            if "R-VOCAB" in op.rule_ids:  # a vocabulary value exists or not; no asset
+                if best.score >= REALIZE_MIN and ref.fqn.rsplit(".", 1)[-1] == op.name:
+                    node = URIRef(ref.iri) if ref.iri else None
+                    self.replaced[op.name] = _Target(ref.fqn, ref.model, node)
+                    self.result.matches.append(
+                        Match(op_key(op), ref.fqn, best.score, best.matched_on, "realized")
+                    )
+                continue
             table = _table_of(op)
             asset = self._asset(table)
             if asset is None:  # a column term: realized through its columns' tables
@@ -460,6 +468,8 @@ class _Dedupe:
         target = self.replaced.get(op.name)
         if target is None:
             return [self._reparent(op)]
+        if "R-VOCAB" in op.rule_ids:  # the value is already a term
+            return []
         columns = _columns_of(op)
         if columns:  # an existing column term: realize each of its columns on it
             out: list[ProposalOperation] = []

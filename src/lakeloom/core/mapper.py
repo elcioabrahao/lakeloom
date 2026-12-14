@@ -20,12 +20,16 @@ order. Every operation records the rule IDs that produced it and the evidence be
                         primary or foreign key anywhere, no ``_id``/``_key`` suffix) ->
                         ``AddConcept`` of its own; the realization pass ties its columns
                         to it (core/dedupe)
+``R-VOCAB``             a row of an operator-declared vocabulary table -> ``AddConcept``
+                        named after its label, under its parent code's concept (the
+                        declared hierarchy, one parent each) or the table's concept
 ``R-ABBREV``            abbreviated table or column name -> expanded ``display_name``, raw name as
                         a synonym; the concept name is unchanged (core/abbreviations)
 ======================  =========================================================
 
 Order: tables sorted by full name; per table the concept, its attributes (column order),
-enum child concepts, relations, then axioms; column terms last, sorted by name.
+enum child concepts, relations, axioms, then vocabulary rows (parents first); column terms
+last, sorted by name.
 """
 
 import re
@@ -33,7 +37,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from lakeloom.core.abbreviations import expand_label
-from lakeloom.core.definitions import column_placeholder_definition, placeholder_definition
+from lakeloom.core.definitions import (
+    column_placeholder_definition,
+    placeholder_definition,
+    value_placeholder_definition,
+)
 from lakeloom.core.model_policy import MappingPolicy
 from lakeloom.core.operations import (
     MAX_EVIDENCE,
@@ -44,7 +52,13 @@ from lakeloom.core.operations import (
     Evidence,
     ProposalOperation,
 )
-from lakeloom.sources.models import ColumnInfo, ColumnProfile, Constraint, TableDescription
+from lakeloom.sources.models import (
+    ColumnInfo,
+    ColumnProfile,
+    Constraint,
+    TableDescription,
+    VocabularyValues,
+)
 from lakeloom.state.scans import ScannedTable, ScanRecord
 from lakeloom.untrusted import UntrustedText
 
@@ -350,6 +364,72 @@ def _map_table(
 
     if pk_columns:
         out.append(_pk_axiom(full, concept, pk_columns, attr_names))
+    if scanned.vocabulary is not None:
+        out.extend(_vocabulary_terms(full, concept, scanned.vocabulary, names, warnings))
+    return out
+
+
+def _vocabulary_terms(
+    full: str, concept: str, values: VocabularyValues, names: _Names, warnings: list[str]
+) -> list[AddConcept]:
+    """One term per vocabulary row (R-VOCAB), parents before children.
+
+    A glossary term has one parent: a code with several takes the smallest parent code, and
+    a parent cycle is cut. Codes without a parent hang under the table's concept.
+    """
+    index = {code: i for i, (code, _) in enumerate(values.rows)}
+    candidates: dict[str, list[str]] = {}
+    for child, parent in values.parents:
+        if child in index and parent in index and child != parent:
+            candidates.setdefault(child, []).append(parent)
+    parent_of = {child: sorted(ps)[0] for child, ps in candidates.items()}
+    extra = sum(1 for ps in candidates.values() if len(set(ps)) > 1)
+    if extra:
+        warnings.append(
+            f"vocabulary {full}: {extra} value(s) have more than one parent; "
+            "each keeps the smallest parent code (a glossary term has one parent)"
+        )
+    cut = 0
+    for code, _ in values.rows:
+        on_path: set[str] = set()
+        node = code
+        while node in parent_of and node not in on_path:
+            on_path.add(node)
+            node = parent_of[node]
+        if node in on_path:
+            del parent_of[node]
+            cut += 1
+    if cut:
+        warnings.append(f"vocabulary {full}: {cut} parent cycle(s) cut")
+
+    depth: dict[str, int] = {}
+
+    def level(code: str) -> int:
+        if code not in depth:
+            depth[code] = 0 if code not in parent_of else level(parent_of[code]) + 1
+        return depth[code]
+
+    ordered = sorted(values.rows, key=lambda row: (level(row[0]), index[row[0]]))
+    name_of: dict[str, str] = {}
+    out: list[AddConcept] = []
+    ref = f"{full}.{values.label_column}"
+    for code, label in ordered:
+        wanted = _valid_name(_pascal(_words(label)), "Value")
+        name = names.claim(wanted, f"vocabulary value {code} of {full}")
+        name_of[code] = name
+        out.append(
+            AddConcept(
+                op="add_concept",
+                name=name,
+                display_name=label,
+                parent=name_of[parent_of[code]] if code in parent_of else concept,
+                description=UntrustedText(
+                    text=value_placeholder_definition(code, full), source=_SOURCE
+                ),
+                rule_ids=["R-VOCAB", "R-DESC-DEFAULT"],
+                evidence=[Evidence(kind="column", ref=ref, detail=f"{values.code_column}={code}")],
+            )
+        )
     return out
 
 

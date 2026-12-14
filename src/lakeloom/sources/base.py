@@ -1,18 +1,20 @@
 """The LakeSource protocol every connector implements (FR-SRC-01)."""
 
-from typing import Protocol, Self
+from typing import Protocol, Self, runtime_checkable
 
 from pydantic import BaseModel
 
 from lakeloom.config import Settings
+from lakeloom.sources.config import VocabularySpec
 from lakeloom.sources.models import (
     TableDescription,
     TableProfile,
     TableRef,
     TableVersion,
+    VocabularyValues,
 )
 
-__all__ = ["LakeSource", "ProfilePolicy", "SourceCapabilities"]
+__all__ = ["LakeSource", "ProfilePolicy", "SourceCapabilities", "VocabularyReader"]
 
 
 class SourceCapabilities(BaseModel):
@@ -66,3 +68,14 @@ class LakeSource(Protocol):
         ...
 
     async def aclose(self) -> None: ...
+
+
+@runtime_checkable
+class VocabularyReader(Protocol):
+    """A source that reads operator-declared vocabulary tables (Delta, Unity Catalog)."""
+
+    vocabularies: list[VocabularySpec]
+
+    async def read_vocabulary(
+        self, ref: TableRef, spec: VocabularySpec, policy: ProfilePolicy
+    ) -> VocabularyValues: ...

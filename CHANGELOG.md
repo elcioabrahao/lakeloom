@@ -21,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Vocabulary tables declared by the operator (`vocabularies:` on a `delta` source, or on a
+  `unity_catalog` source with `read_storage: true`). Mapper rule `R-VOCAB`.
+  - A scan reads only the declared code and label columns, and the optional hierarchy
+    table's columns. A column tagged sensitive is refused. `max_rows` caps the rows read.
+  - The values are recorded in the scan (`vocabulary` on the table, or `vocabulary_error`).
+  - The mapper proposes one term per row, labelled with the row's label. Its parent is the
+    row's parent code (one parent each; cycles are cut), or the table's concept.
+  - The description is a placeholder that does not count as a definition.
+  - The second `propose_from_scan` drops values that are already terms.
+  - Found by the semantic benchmark (ADR 0019, `value_level_semantics`).
+
 - Column terms (mapper rule `R-COLTERM`), opt-in per model with `mapping.column_terms: true`
   in the model policy.
   - Each distinct business column name in a scan becomes a glossary term of its own: one

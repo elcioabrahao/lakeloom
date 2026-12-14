@@ -17,7 +17,7 @@ from lakeloom.errors import LakeloomError
 from lakeloom.metrics import SCAN_SECONDS
 from lakeloom.om.client import OMClient, OMUnavailable
 from lakeloom.om.fqn import build_fqn
-from lakeloom.sources.base import LakeSource, ProfilePolicy
+from lakeloom.sources.base import LakeSource, ProfilePolicy, VocabularyReader
 from lakeloom.sources.models import TableRef, TableVersion
 from lakeloom.state.scans import ScannedTable, ScanRecord, ScanRepository, new_scan_id
 from lakeloom.telemetry import record_scan, start_span
@@ -154,8 +154,37 @@ class ScanService:
                     row.profile = await src.profile_table(ref, policy)
                 except Exception as exc:
                     row.profile_error = _error_dict(exc)
+            await self._read_vocabulary(src, ref, row, policy, warnings)
             await self._lookup_om(src, ref, row, warnings)
             return row
+
+    async def _read_vocabulary(
+        self,
+        src: LakeSource,
+        ref: TableRef,
+        row: ScannedTable,
+        policy: ProfilePolicy,
+        warnings: list[str],
+    ) -> None:
+        """Read a table the operator declared as a vocabulary (mapper R-VOCAB)."""
+        if not isinstance(src, VocabularyReader):
+            return
+        spec = next((s for s in src.vocabularies if s.table == ref.full_name), None)
+        if spec is None:
+            return
+        try:
+            values = await src.read_vocabulary(ref, spec, policy)
+        except Exception as exc:
+            row.vocabulary_error = _error_dict(exc)
+            code = row.vocabulary_error.get("code", "unknown")
+            warnings.append(f"vocabulary {code_span(ref.full_name)} not read: {code}")
+            return
+        row.vocabulary = values
+        if values.truncated:
+            warnings.append(
+                f"vocabulary {code_span(ref.full_name)} has more than {spec.max_rows} rows; "
+                "only the first were read"
+            )
 
     async def scan(
         self,

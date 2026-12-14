@@ -13,7 +13,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from lakeloom.errors import LakeloomError
-from lakeloom.sources.models import Page, TableDescription, TableProfile, TableRef, TableVersion
+from lakeloom.sources.models import (
+    Page,
+    TableDescription,
+    TableProfile,
+    TableRef,
+    TableVersion,
+    VocabularyValues,
+)
 from lakeloom.state.ids import new_ulid_id
 from lakeloom.state.models import ScanRecordRow
 
@@ -36,6 +43,9 @@ class ScannedTable(BaseModel):
     profile: TableProfile | None = None
     error: dict[str, Any] | None = None
     profile_error: dict[str, Any] | None = None
+    # Operator-declared vocabulary tables only (sources config ``vocabularies``).
+    vocabulary: VocabularyValues | None = None
+    vocabulary_error: dict[str, Any] | None = None
 
 
 class ScanRecord(BaseModel):

@@ -9,9 +9,17 @@ itself 100 % defined.
 
 import re
 
-__all__ = ["column_placeholder_definition", "is_definition", "placeholder_definition"]
+__all__ = [
+    "column_placeholder_definition",
+    "is_definition",
+    "placeholder_definition",
+    "value_placeholder_definition",
+]
 
-_PLACEHOLDER = re.compile(r"(Concept derived from table|Term derived from column) \S+\.")
+_PLACEHOLDER = re.compile(
+    r"(Concept derived from table|Term derived from column) \S+\."
+    r"|Value .+ of (vocabulary )?\S+\."  # vocabulary rows (R-VOCAB) and enum children (R-ENUM)
+)
 
 
 def placeholder_definition(table: str) -> str:
@@ -22,6 +30,11 @@ def placeholder_definition(table: str) -> str:
 def column_placeholder_definition(column: str) -> str:
     """The mapper's text for a column term without a comment (R-COLTERM)."""
     return f"Term derived from column {column}."
+
+
+def value_placeholder_definition(code: str, table: str) -> str:
+    """The mapper's text for a row of a vocabulary table (R-VOCAB)."""
+    return f"Value {code} of vocabulary {table}."
 
 
 def is_definition(text: str | None) -> bool:
