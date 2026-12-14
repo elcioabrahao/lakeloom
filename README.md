@@ -116,6 +116,7 @@ Ports, development users and local stdio use are described in the
 | Build an agent: tools, prompts, resources, errors | [MCP reference](docs/guide/reference/README.md) |
 | Look up a setting, a limit or an edge case | [Technical reference](docs/technical-reference.md) |
 | Know why it is built this way | [Architecture decisions](docs/decisions/) |
+| See how well it recovers a known model | [Semantic benchmark](benchmarks/semantic/README.md) |
 
 The whole guide starts at [docs/guide](docs/guide/README.md).
 
@@ -133,6 +134,97 @@ The whole guide starts at [docs/guide](docs/guide/README.md).
   returned as quoted data, so they cannot instruct an agent.
 - **No UI of its own.** Lakeloom offers an MCP server for agents, a read-only HTTP API for
   software and a CLI for operators. OpenMetadata provides the screens.
+
+## Semantic benchmark
+
+[`benchmarks/semantic`](benchmarks/semantic/README.md) measures **how much of a known,
+independent reference model Lakeloom recovers from a lake**, stage by stage of the
+pipeline. Lakeloom never sees the reference ("gold") models.
+
+### Methodology
+
+- **Two public datasets**, each with an expert model:
+
+  | Dataset | In the lake | Gold model |
+  | --- | --- | --- |
+  | OMOP CDM v5.3, Eunomia GiBleed (OHDSI), 35 tables | Synthetic patient records and vocabulary tables | The official CDM table and field specification, the vocabulary hierarchy and synonyms |
+  | NPD Benchmark v1.10.1 (Ontop), 70 tables | Norwegian Petroleum Directorate FactPages | The expert NPD OWL ontology and R2RML mappings |
+
+- **Four metadata levels.** Each dataset is loaded as Delta tables registered in Unity
+  Catalog:
+  - **L0:** names and types only;
+  - **L1:** adds primary and foreign keys;
+  - **L2:** adds documentation comments;
+  - **L3:** adds tags.
+
+  This shows how much the result depends on what the lake documents.
+- **Two run modes:**
+  - **Deterministic:** only Lakeloom's own rules (`scan_lake_source`, `propose_from_scan`,
+    a second pass for realizations, then release).
+  - **Agent:** an LLM drives Lakeloom over MCP from Lakeloom's own prompts, with time and
+    cost budgets and several repetitions.
+
+  In both modes, the dev stack's human reviewer approves the proposals. The agent never
+  reviews its own work.
+- **Scoring per stage**, as precision, recall and F1:
+  - S1 glossary terms;
+  - S2 column→term mappings (MAP);
+  - S3 broader/narrower edges;
+  - S4 related terms and synonyms;
+  - S5 OWL classes, object properties and datatype properties;
+  - S6, whether the release passes.
+- **Alignment:** predicted and gold terms are aligned one to one (Hungarian assignment).
+  - **Strict F1** counts equal or synonym labels.
+  - **Relaxed F1** also counts token overlap and shared columns.
+- **Safeguards:**
+  - Agent transcripts are checked for gold leakage; a leak fails the run.
+  - An optional LLM judge rates definitions. It is reported apart and never gates.
+  - Committed baselines gate regressions in CI.
+- **Findings:** the misses are grouped by root cause and ranked by the F1 they would
+  recover, which turns the benchmark into a backlog
+  ([findings](docs/backlog/bench-findings-2026-12-13.md)).
+
+Design, versions and licences: [ADR 0019](docs/decisions/0019-semantic-benchmark.md). To run
+it: `uv run --group bench lakeloom-bench all --profile quick` (about a minute after the first
+download).
+
+### Results (2026-12-13, Lakeloom 0.1.x, deterministic mode, strict / relaxed F1)
+
+| Run | S1 terms | S2 column→term | S3 edges | S5 classes | S5 object props | S5 datatype props | S6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| OMOP L0 | 0.208 | 0.000 | 0.000 | 1.000 | 0.000 | 0.745 | pass |
+| OMOP L1–L3 | 0.208 | 0.000 | 0.000 | 1.000 | 0.877 | 0.745 | pass |
+| NPD L0 | 0.135 / 0.192 | 0.000 | 0.000 | 0.135 / 0.192 | 0.000 | 0.019 / 0.055 | pass |
+| NPD L1–L3 | 0.135 / 0.192 | 0.000 | 0.000 | 0.135 / 0.192 | 0.102 / 0.181 | 0.019 / 0.055 | pass |
+
+For OMOP, strict and relaxed scores are equal.
+
+How to read these numbers:
+
+- **Where the lake's structure is the model, Lakeloom gets it right.**
+  - Every OMOP table becomes the right class (F1 1.000).
+  - Once keys are declared (L1), object properties reach 0.877.
+  - Every release passes.
+  - With the realization pass, table coverage is 1.0 and the SHACL data check passes on
+    every instance (329 OMOP, 1383 NPD).
+- **Comments and tags add nothing at L2 and L3.** They improve definitions (the LLM judge
+  rates L2/L3 definitions 5.0 of 5, against 1.0 for L0/L1 templates), not structure.
+- **The low scores are gaps the benchmark names**, not noise:
+  - columns are attributes rather than glossary terms (S1, S2);
+  - there is no deterministic hierarchy (S3);
+  - vocabulary values are not terms;
+  - NPD's abbreviated names (`wlbNsDeg`) do not match the expert labels.
+
+  The fixes in progress address them: opt-in column terms, operator-declared vocabulary
+  tables and abbreviation expansion into labels.
+- **Agent mode** (OMOP L2, `claude-haiku-5.5`, three repetitions, 2 to 3 minutes and
+  US$ 0.30 to 0.53 each):
+  - **Same as deterministic:** terms and classes match deterministic mode.
+  - **Variable:** object properties vary between repetitions (0.000 to 0.877). The agent
+    split large scans, and relations across the pieces were refused (findings 1 and 6).
+  - **Leakage:** no gold leaked in any transcript.
+
+Full reports: [`benchmarks/semantic/reports`](benchmarks/semantic/reports/README.md).
 
 ## Status and limits
 
