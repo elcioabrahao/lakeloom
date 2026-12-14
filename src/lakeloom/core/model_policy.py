@@ -12,6 +12,7 @@ Operators tune the mapping of a model through the ``models:`` section of the YAM
           attribute_naming: camel
           datatype_map: {money: xsd:decimal}   # merged over DEFAULT_DATATYPES
           abbreviations: {wlb: wellbore}       # merged over GENERIC_ABBREVIATIONS (labels)
+          column_terms: false                  # true: business columns become terms too
 
         access:
           propose_groups: [stewards]   # who may create or extend proposals (NFR-SEC-07)
@@ -102,6 +103,7 @@ class MappingPolicy(_Strict):
     attribute_naming: Literal["as_is", "camel"] = "as_is"
     datatype_map: dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_DATATYPES))
     abbreviations: dict[str, str] = Field(default_factory=lambda: dict(GENERIC_ABBREVIATIONS))
+    column_terms: bool = False
 
     @field_validator("datatype_map")
     @classmethod
@@ -119,6 +121,7 @@ class _MappingSettings(_Strict):
     attribute_naming: Literal["as_is", "camel"] = "as_is"
     datatype_map: dict[str, str] = {}
     abbreviations: dict[str, str] = {}
+    column_terms: bool = False
 
     @field_validator("datatype_map")
     @classmethod

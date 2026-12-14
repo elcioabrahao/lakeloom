@@ -9,14 +9,19 @@ itself 100 % defined.
 
 import re
 
-__all__ = ["is_definition", "placeholder_definition"]
+__all__ = ["column_placeholder_definition", "is_definition", "placeholder_definition"]
 
-_PLACEHOLDER = re.compile(r"Concept derived from table \S+\.")
+_PLACEHOLDER = re.compile(r"(Concept derived from table|Term derived from column) \S+\.")
 
 
 def placeholder_definition(table: str) -> str:
     """The mapper's description of a concept made from an undocumented table."""
     return f"Concept derived from table {table}."
+
+
+def column_placeholder_definition(column: str) -> str:
+    """The mapper's text for a column term without a comment (R-COLTERM)."""
+    return f"Term derived from column {column}."
 
 
 def is_definition(text: str | None) -> bool:

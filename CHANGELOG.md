@@ -21,6 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Column terms (mapper rule `R-COLTERM`), opt-in per model with `mapping.column_terms: true`
+  in the model policy.
+  - Each distinct business column name in a scan becomes a glossary term of its own: one
+    term for `order_date` even when several tables have it.
+  - Keys are left out: a column that is a primary or foreign key in any table, or whose
+    name ends in `_id` or `_key`.
+  - The description comes from the first column comment. Without one, it is a placeholder
+    that does not count as a definition.
+  - A name a table concept already has is skipped, with a warning.
+  - The second `propose_from_scan` realizes each of the term's columns on it.
+  - Columns stay attributes of their table's concept as before.
+  - Found by the semantic benchmark (ADR 0019, `column_as_attribute`).
+
 - Abbreviation expansion in labels (mapper rule `R-ABBREV`). When a table name has
   abbreviations (`order_qty`, NPD's `wlbNsDeg`), the proposed concept gets the expanded
   words as its `display_name` ("Order Quantity") and the raw name as a synonym. The concept
