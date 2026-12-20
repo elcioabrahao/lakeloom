@@ -50,7 +50,7 @@ databricks = [
     "databricks-sdk>=0.159.0",
 ]
 snowflake = [
-    "snowflake-connector-python>=5.1.0",
+    "snowflake-connector-python>=5.4.0",
 ]
 delta = [
     "deltalake>=1.7.0",
@@ -79,7 +79,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "respx>=0.23.1",
     "ruff>=0.17.6",
-    "snowflake-connector-python>=5.1.0",
+    "snowflake-connector-python>=5.4.0",
     "types-jmespath>=1.1.0.20260724",
     "types-pyyaml>=6.0.12.20261113",
 ]
